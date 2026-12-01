@@ -1,3 +1,5 @@
+Two tables, a wide one and a small one.
+
 | Command | What it does |
 |---|---|
 | `make setup` | Guided setup of the app key (writes `Config/Secrets.xcconfig`). |
