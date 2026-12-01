@@ -25,6 +25,21 @@ jobs:
       - run: bun run typecheck
       - run: bun test
       - run: mac/dmg.sh
+      # Opens a file in the app that was just built and checks it is still running a few seconds later, with
+      # a picture of the screen kept with the run.
+      - name: Launch it
+        run: |
+          open -a "$PWD/build/doc.app" web/sample.md
+          sleep 8
+          screencapture -x build/launch.png || true
+          pgrep -x doc
+          pkill -x doc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch
+          path: build/launch.png
+          if-no-files-found: ignore
       - name: Checksum
         run: cd build && shasum -a 256 doc.dmg > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
