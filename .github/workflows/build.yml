@@ -33,11 +33,11 @@ jobs:
           sleep 8
           screencapture -x build/launch.png || true
           pgrep -x doc
-          # Type a letter, ask the app to quit, and take a picture: it should be asking about the changes.
+          # Type a letter, press ⌘Q, and take a picture: it should be asking about the changes.
           osascript -e 'tell application "doc" to activate' -e 'delay 1' -e 'tell application "System Events" to keystroke "x"' || true
           sleep 1
-          (osascript -e 'with timeout of 3 seconds' -e 'tell application "doc" to quit' -e 'end timeout' || true) &
-          sleep 4
+          osascript -e 'tell application "System Events" to keystroke "q" using command down' || true
+          sleep 3
           screencapture -x build/quit.png || true
           pgrep -x doc && echo "still open after being asked to quit" || echo "it quit"
           pkill -x doc || true
