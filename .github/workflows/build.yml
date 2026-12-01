@@ -41,6 +41,12 @@ jobs:
           screencapture -x build/quit.png || true
           pgrep -x doc && echo "still open after being asked to quit" || echo "it quit"
           pkill -x doc || true
+          # A file that starts with a table, for a picture of how tables are drawn.
+          sleep 1
+          open -a "$PWD/build/doc.app" tests/table.md
+          sleep 6
+          screencapture -x build/table.png || true
+          pkill -x doc || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,6 +54,7 @@ jobs:
           path: |
             build/launch.png
             build/quit.png
+            build/table.png
           if-no-files-found: ignore
       - name: Checksum
         run: cd build && shasum -a 256 doc.dmg > SHA256SUMS.txt

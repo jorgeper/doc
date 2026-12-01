@@ -128,6 +128,8 @@ class TableView extends WidgetType {
         const from = list[i];
         if (from) {
           cell.dataset.end = String(from.end);
+          const only = from.pieces.length === 1 ? from.pieces[0] : undefined;
+          if (typeof only === "object" && only.tag === "code") cell.className = "doc-cell-code";
           draw(cell, from.pieces);
         }
         tr.append(cell);

@@ -184,17 +184,24 @@ body {
 /* A table drawn as a grid, in place of its markdown. */
 #page .doc-table-view {
   padding: var(--t-1) 0;
-  overflow-x: auto;
   cursor: text;
 }
 
-/* The editor breaks long words anywhere to keep its lines in the column; a table's columns size themselves. */
+/* The editor breaks long words anywhere to keep its lines in the column; a table's columns size themselves,
+   and a word is broken only if it is longer than its whole column. The table is not a box that scrolls on its
+   own: such a box shows a scroll bar under the table on a Mac set to always show them. */
 #page .doc-table-view table {
+  max-width: 100%;
   border-collapse: collapse;
   line-height: 1.4;
   white-space: normal;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: normal;
+}
+
+/* A cell that is one piece of code, such as a command, stays on one line. */
+#page .doc-table-view .doc-cell-code {
+  white-space: nowrap;
 }
 
 #page .doc-table-view th,
@@ -208,7 +215,6 @@ body {
 #page .doc-table-view th {
   border-bottom-width: 2px;
   font-weight: 700;
-  white-space: nowrap;
 }
 
 #page .doc-table-view :is(th, td):last-child {
