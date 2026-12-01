@@ -1,0 +1,491 @@
+import AppKit
+import UniformTypeIdentifiers
+import WebKit
+
+/// The whole app: one window with the editor's page in it, the one file that is open, the menus, and the
+/// settings window.
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler {
+    private var window: NSWindow?
+    private var web: DropWebView?
+    private var settingsWindow: NSWindow?
+    private var settingsWeb: WKWebView?
+    private var files: WebFiles?
+
+    /// The file that is open, or nil for one not saved yet (or when nothing is open).
+    private var fileURL: URL?
+    /// Whether a file, saved or not, is showing; false on the "Nothing open" page.
+    private var isOpen = false
+    private var edited = false {
+        didSet { window?.isDocumentEdited = edited }
+    }
+    /// What the file held when it was last read or written here, to tell the app's own saves from changes
+    /// made elsewhere.
+    private var onDisk: String?
+    /// Whether the editor's page has loaded, and a file that was asked for before it had.
+    private var ready = false
+    private var waiting: URL?
+    private var saveTimer: Timer?
+    private var watcher: DispatchSourceFileSystemObject?
+
+    private let markdown = UTType("net.daringfireball.markdown") ?? UTType(filenameExtension: "md") ?? .plainText
+
+    /// The page's background, so the window is that colour before the page has drawn and around its title.
+    /// These two are tofu's --t-bg, light and dark.
+    private let pageColor = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 0x1c / 255, green: 0x1c / 255, blue: 0x1e / 255, alpha: 1)
+            : .white
+    }
+
+    // MARK: Starting
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Settings.register()
+        applyTheme()
+        NSApp.mainMenu = makeMenu()
+
+        let pages = Bundle.main.resourceURL!.appendingPathComponent("web")
+        let files = WebFiles(root: pages)
+        self.files = files
+
+        let web = DropWebView(frame: .zero, configuration: configuration(files))
+        web.setValue(false, forKey: "drawsBackground")
+        web.onDrop = { [weak self] url in self?.open(url) }
+        self.web = web
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 960, height: 720),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "doc"
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = pageColor
+        window.minSize = NSSize(width: 420, height: 320)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = web
+        window.addTitlebarAccessoryViewController(gear())
+        window.center()
+        window.setFrameAutosaveName("doc")
+        window.makeKeyAndOrderFront(nil)
+        self.window = window
+
+        // A file named on the command line: `doc notes.md`.
+        if waiting == nil, let path = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) {
+            waiting = URL(fileURLWithPath: path)
+        }
+
+        web.load(URLRequest(url: URL(string: "\(WebFiles.scheme)://app/index.html")!))
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func configuration(_ files: WebFiles) -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(files, forURLScheme: WebFiles.scheme)
+        configuration.userContentController.add(self, name: "doc")
+        // The page reads its settings as it starts, so it is never drawn with the wrong ones.
+        let settings = WKUserScript(source: "window.docSettings = \(Settings.json);", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        configuration.userContentController.addUserScript(settings)
+        return configuration
+    }
+
+    /// The one button in the window: the gear at the end of the title bar, which opens the settings.
+    private func gear() -> NSTitlebarAccessoryViewController {
+        let image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings") ?? NSImage()
+        let button = NSButton(image: image, target: self, action: #selector(showSettings))
+        button.isBordered = false
+        button.contentTintColor = .secondaryLabelColor
+        button.toolTip = "Settings"
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = button
+        accessory.layoutAttribute = .trailing
+        return accessory
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first else { return }
+        if ready { open(url) } else { waiting = url }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // MARK: Talking to the pages
+
+    private func run(_ script: String, _ arguments: [String: Any] = [:], then: ((Any?) -> Void)? = nil) {
+        web?.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): then?(value)
+            case .failure: then?(nil)
+            }
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+
+        if message.webView === settingsWeb {
+            switch type {
+            case "set":
+                guard let key = body["key"] as? String, let value = body["value"] else { return }
+                Settings.set(key, value)
+                applyTheme()
+                run("doc.apply(JSON.parse(settings))", ["settings": Settings.json])
+            case "makeDefault":
+                makeDefault()
+            default:
+                break
+            }
+            return
+        }
+
+        switch type {
+        case "ready":
+            ready = true
+            if let url = waiting {
+                waiting = nil
+                open(url)
+            }
+        case "change":
+            edited = true
+            scheduleSave()
+        case "new":
+            // The page has already started an empty file, from its "Nothing open" page.
+            show(nil)
+        case "open":
+            chooseFile()
+        case "url":
+            if let href = body["href"] as? String, let url = URL(string: href), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                NSWorkspace.shared.open(url)
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: The one file
+
+    /// Notes which file is showing: its name in the title bar, and a watch on it for changes made elsewhere.
+    private func show(_ url: URL?) {
+        fileURL = url
+        isOpen = true
+        edited = false
+        window?.title = url?.lastPathComponent ?? "Untitled"
+        window?.representedURL = url
+        watch()
+    }
+
+    /// Opens a file in place of the one that is open, once that one's changes are saved or let go.
+    private func open(_ url: URL) {
+        settle { [weak self] in
+            guard let self else { return }
+            do {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                self.onDisk = text
+                self.show(url)
+                NSDocumentController.shared.noteNewRecentDocumentURL(url)
+                self.run("doc.open(text, pictures)", ["text": text, "pictures": WebFiles.pictureBase(for: url.deletingLastPathComponent())])
+                self.window?.makeKeyAndOrderFront(nil)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
+    /// Runs `then` once the open file has no unsaved changes: at once if it has none, after saving if it is
+    /// saved automatically, and otherwise after asking. `cancelled` runs if the person backs out.
+    private func settle(cancelled: (() -> Void)? = nil, _ then: @escaping () -> Void) {
+        saveTimer?.invalidate()
+        guard edited else {
+            then()
+            return
+        }
+        let finish: (Bool) -> Void = { saved in
+            if saved { then() } else { cancelled?() }
+        }
+        if fileURL != nil && Settings.autosave {
+            save(then: finish)
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Save the changes to \(fileURL?.lastPathComponent ?? "this new file")?"
+        alert.informativeText = "They will be lost if you don't save them."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            save(then: finish)
+        case .alertSecondButtonReturn:
+            edited = false
+            then()
+        default:
+            cancelled?()
+        }
+    }
+
+    private func scheduleSave() {
+        saveTimer?.invalidate()
+        guard Settings.autosave, fileURL != nil else { return }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.save() }
+    }
+
+    /// Writes the file, first asking where if it has never been saved (or if `asking` is true: Save As).
+    private func save(asking: Bool = false, then: ((Bool) -> Void)? = nil) {
+        saveTimer?.invalidate()
+        guard isOpen else {
+            then?(true)
+            return
+        }
+        var target = fileURL
+        if target == nil || asking {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [markdown]
+            panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled.md"
+            guard panel.runModal() == .OK, let chosen = panel.url else {
+                then?(false)
+                return
+            }
+            target = chosen
+        }
+        guard let url = target else {
+            then?(false)
+            return
+        }
+        run("return doc.text()") { [weak self] value in
+            guard let self, let text = value as? String else {
+                then?(false)
+                return
+            }
+            do {
+                // The words are written to a new file that then takes the old one's place, so a failure part
+                // way through leaves the old file whole.
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                self.onDisk = text
+                if url != self.fileURL {
+                    self.show(url)
+                    NSDocumentController.shared.noteNewRecentDocumentURL(url)
+                } else {
+                    self.edited = false
+                    self.watch()
+                }
+                then?(true)
+            } catch {
+                NSAlert(error: error).runModal()
+                then?(false)
+            }
+        }
+    }
+
+    /// Watches the open file, to take in changes another app makes to it.
+    private func watch() {
+        watcher?.cancel()
+        watcher = nil
+        guard let url = fileURL else { return }
+        let descriptor = Darwin.open(url.path, O_EVTONLY)
+        guard descriptor >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .main)
+        source.setEventHandler { [weak self] in self?.changedOnDisk() }
+        source.setCancelHandler { Darwin.close(descriptor) }
+        source.resume()
+        watcher = source
+    }
+
+    private func changedOnDisk() {
+        // Many apps save by putting a new file in the old one's place, so look a moment later, by name.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, let url = self.fileURL else { return }
+            self.watch()
+            // Changes typed here and not saved yet win: the file on disk is left for the next save to replace.
+            guard !self.edited, let text = try? String(contentsOf: url, encoding: .utf8), text != self.onDisk else { return }
+            self.onDisk = text
+            self.run("doc.reload(text)", ["text": text])
+        }
+    }
+
+    // MARK: Menus
+
+    private func item(_ title: String, _ action: Selector?, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        if let action, responds(to: action) { item.target = self }
+        return item
+    }
+
+    private func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let menu = NSMenu(title: title)
+        for item in items { menu.addItem(item) }
+        let holder = NSMenuItem()
+        holder.submenu = menu
+        return holder
+    }
+
+    private func makeMenu() -> NSMenu {
+        let main = NSMenu()
+        main.addItem(menu("doc", [
+            item("About doc", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            item("Settings…", #selector(showSettings), ","),
+            .separator(),
+            item("Hide doc", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            .separator(),
+            item("Quit doc", #selector(NSApplication.terminate(_:)), "q"),
+        ]))
+        main.addItem(menu("File", [
+            item("New", #selector(newFile), "n"),
+            item("Open…", #selector(chooseFile), "o"),
+            .separator(),
+            item("Save", #selector(saveFile), "s"),
+            item("Save As…", #selector(saveFileAs), "s", [.command, .shift]),
+            .separator(),
+            item("Close", #selector(closeFile), "w"),
+        ]))
+        main.addItem(menu("Edit", [
+            item("Undo", #selector(undoEdit), "z"),
+            item("Redo", #selector(redoEdit), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            .separator(),
+            item("Find…", #selector(find), "f"),
+        ]))
+        let windowMenu = menu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            item("Zoom", #selector(NSWindow.performZoom(_:))),
+        ])
+        main.addItem(windowMenu)
+        NSApp.windowsMenu = windowMenu.submenu
+        return main
+    }
+
+    @objc private func newFile() {
+        settle { [weak self] in
+            self?.onDisk = nil
+            self?.show(nil)
+            self?.run("doc.open('', '')")
+            self?.window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc private func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [markdown, .plainText]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url { open(url) }
+    }
+
+    @objc private func saveFile() { save() }
+
+    @objc private func saveFileAs() { save(asking: true) }
+
+    /// Closes the file and goes back to the "Nothing open" page; with nothing open, closes the window.
+    @objc private func closeFile() {
+        guard isOpen else {
+            window?.performClose(nil)
+            return
+        }
+        settle { [weak self] in
+            guard let self else { return }
+            self.fileURL = nil
+            self.isOpen = false
+            self.edited = false
+            self.onDisk = nil
+            self.watch()
+            self.window?.title = "doc"
+            self.window?.representedURL = nil
+            self.run("doc.close()")
+        }
+    }
+
+    @objc private func undoEdit() { run("doc.undo()") }
+
+    @objc private func redoEdit() { run("doc.redo()") }
+
+    @objc private func find() { run("doc.find()") }
+
+    // MARK: Closing and quitting
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window, edited else { return true }
+        settle { [weak self] in self?.window?.close() }
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard edited else { return .terminateNow }
+        settle(cancelled: { NSApp.reply(toApplicationShouldTerminate: false) }) {
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    // MARK: Settings
+
+    private func applyTheme() {
+        switch Settings.theme {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+
+    @objc private func showSettings() {
+        if let settingsWindow {
+            settingsWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard let files else { return }
+        let web = WKWebView(frame: .zero, configuration: configuration(files))
+        web.setValue(false, forKey: "drawsBackground")
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 540),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Settings"
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = pageColor
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = web
+        window.center()
+        web.load(URLRequest(url: URL(string: "\(WebFiles.scheme)://app/settings.html")!))
+        settingsWeb = web
+        settingsWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // The settings window is made again each time it is opened, so it always starts from what is kept.
+        if (notification.object as? NSWindow) === settingsWindow {
+            settingsWeb?.configuration.userContentController.removeScriptMessageHandler(forName: "doc")
+            settingsWeb = nil
+            settingsWindow = nil
+        } else if (notification.object as? NSWindow) === window {
+            // The window is the app: closing it quits, even if the settings window is still open.
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// Makes doc the app that opens markdown files from the Finder.
+    private func makeDefault() {
+        NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: markdown) { error in
+            DispatchQueue.main.async {
+                let alert = NSAlert()
+                if let error {
+                    alert.messageText = "doc could not be made the default"
+                    alert.informativeText = error.localizedDescription
+                } else {
+                    alert.messageText = "Markdown files now open with doc"
+                }
+                alert.runModal()
+            }
+        }
+    }
+}

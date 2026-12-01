@@ -1,0 +1,30 @@
+{
+  "name": "doc",
+  "version": "0.1.0",
+  "description": "A small, fast markdown editor for the Mac: one file, shown as it reads, edited in place.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun ./web/index.html ./web/settings.html",
+    "build": "bun scripts/build.ts",
+    "preview": "bun scripts/serve.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/common": "^1.5.7",
+    "@lezer/markdown": "^1.8.3",
+    "tofu": "github:jorgeper/tofu#v0.7.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "playwright-core": "^1.65.1",
+    "typescript": "^7.0.2"
+  }
+}

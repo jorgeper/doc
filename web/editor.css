@@ -1,0 +1,332 @@
+/* The editor's look. Every colour comes from tofu's tokens; only sizes that belong to the editor itself (the
+   steps of its text size and line width) are named here. */
+@import "tofu/tofu.css";
+
+:root {
+  --doc-size: var(--t-text-base);
+  --doc-col: var(--t-col);
+  --doc-line-pad: 0px;
+}
+
+:root[data-size="small"] {
+  --doc-size: var(--t-text-md);
+}
+
+:root[data-size="large"] {
+  --doc-size: var(--t-text-lg);
+}
+
+:root[data-width="narrow"] {
+  --doc-col: 600px;
+}
+
+:root[data-width="wide"] {
+  --doc-col: 960px;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+#page {
+  height: 100%;
+}
+
+/* ---------- The text ---------- */
+
+#page .cm-editor {
+  height: 100%;
+  outline: none;
+  background: none;
+  color: var(--t-text);
+  font-size: var(--doc-size);
+}
+
+#page .cm-scroller {
+  overflow: auto;
+  font-family: var(--t-font);
+  line-height: 1.55;
+}
+
+#page .cm-content {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  max-width: calc(var(--doc-col) + 2 * var(--t-5));
+  margin: 0 auto;
+  padding: var(--t-5) var(--t-5) 40vh;
+  caret-color: var(--t-accent);
+}
+
+#page .cm-line {
+  padding: 0 var(--doc-line-pad);
+}
+
+#page .cm-cursor {
+  border-left: 2px solid var(--t-accent);
+}
+
+#page .cm-editor .cm-selectionLayer .cm-selectionBackground,
+#page .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--t-accent-soft);
+}
+
+#page .cm-content ::selection {
+  background: transparent;
+}
+
+/* The characters that make the markdown, where the cursor shows them. */
+#page .doc-mark {
+  color: var(--t-muted);
+}
+
+#page .doc-h1,
+#page .doc-h2,
+#page .doc-h3,
+#page .doc-h4,
+#page .doc-h5,
+#page .doc-h6 {
+  font-family: var(--t-font-title);
+  line-height: 1.25;
+}
+
+#page .doc-h1 {
+  padding-top: 0.15em;
+  padding-bottom: 0.1em;
+  font-size: 1.65em;
+  font-weight: var(--t-title-weight);
+}
+
+#page .doc-h2 {
+  padding-top: 0.3em;
+  padding-bottom: 0.1em;
+  font-size: 1.18em;
+  font-weight: var(--t-title-weight);
+}
+
+#page .doc-h3,
+#page .doc-h4,
+#page .doc-h5,
+#page .doc-h6 {
+  font-weight: 700;
+}
+
+#page .doc-h5,
+#page .doc-h6 {
+  color: var(--t-muted);
+}
+
+#page .doc-em {
+  font-style: italic;
+}
+
+#page .doc-strong {
+  font-weight: 700;
+}
+
+#page .doc-strike {
+  color: var(--t-muted);
+  text-decoration: line-through;
+}
+
+#page .doc-link {
+  color: var(--t-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#page .doc-code-inline {
+  padding: 1px 3px;
+  border-radius: var(--t-r-sm);
+  background: var(--t-code);
+  font-family: var(--t-mono);
+  font-size: 0.86em;
+}
+
+#page .doc-quote {
+  padding-left: var(--t-4);
+  border-left: 3px solid var(--t-hair);
+  color: var(--t-muted);
+}
+
+/* A block of code: each of its lines carries the background, and the first and last round its corners. */
+#page .doc-code {
+  padding: 0 11px;
+  background: var(--t-pre);
+  font-family: var(--t-mono);
+  font-size: 0.82em;
+  line-height: 1.6;
+}
+
+#page .doc-code-first {
+  border-radius: var(--t-r-md) var(--t-r-md) 0 0;
+}
+
+#page .doc-code-last {
+  border-radius: 0 0 var(--t-r-md) var(--t-r-md);
+}
+
+#page .doc-code-first.doc-code-last {
+  border-radius: var(--t-r-md);
+}
+
+/* A fence whose ``` is hidden: a thin band of the block, above or below the code. */
+#page .doc-fence {
+  font-size: 0.4em;
+}
+
+#page .doc-table {
+  font-family: var(--t-mono);
+  font-size: 0.82em;
+}
+
+/* Lists. The indent, the bullet and the number each have a set width, so a long item wraps under its words. */
+#page .doc-indent,
+#page .doc-bullet,
+#page .doc-number,
+#page .doc-check {
+  display: inline-block;
+  text-indent: 0;
+}
+
+#page .doc-bullet {
+  width: 1.2em;
+  color: var(--t-muted);
+  text-align: center;
+}
+
+#page .doc-number {
+  color: var(--t-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#page .doc-check {
+  width: 1.6em;
+}
+
+#page .doc-check input {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  vertical-align: -0.12em;
+  accent-color: var(--t-accent);
+  cursor: pointer;
+}
+
+#page .doc-done {
+  color: var(--t-muted);
+}
+
+#page .doc-rule {
+  display: inline-block;
+  width: 100%;
+  border-top: 1px solid var(--t-hair);
+  vertical-align: middle;
+}
+
+#page .doc-picture {
+  display: block;
+  max-width: 100%;
+  margin: var(--t-1) 0;
+  border-radius: var(--t-r-md);
+}
+
+/* ---------- Find ---------- */
+
+#page .cm-panels {
+  border-bottom: 1px solid var(--t-hair);
+  background: var(--t-surface-2);
+  color: var(--t-text);
+  font: var(--t-text-sm) / 1.4 var(--t-font);
+}
+
+#page .cm-panel.cm-search {
+  padding: var(--t-2) var(--t-3);
+}
+
+#page .cm-panel .cm-textfield {
+  padding: 3px var(--t-2);
+  border: 1px solid var(--t-hair);
+  border-radius: var(--t-r-sm);
+  background: var(--t-bg);
+  color: var(--t-text);
+  font: inherit;
+}
+
+#page .cm-panel .cm-button {
+  padding: 3px var(--t-3);
+  border: 0;
+  border-radius: var(--t-r-pill);
+  background: var(--t-raised);
+  color: var(--t-text);
+  font: inherit;
+}
+
+#page .cm-panel button[name="close"] {
+  color: var(--t-muted);
+}
+
+#page .cm-searchMatch {
+  background: var(--t-accent-soft);
+}
+
+#page .cm-searchMatch-selected {
+  outline: 2px solid var(--t-accent);
+  border-radius: 2px;
+}
+
+/* ---------- Nothing open ---------- */
+
+#empty {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--t-2);
+  padding: var(--t-5);
+  background: var(--t-bg);
+  text-align: center;
+}
+
+#empty img {
+  margin-bottom: var(--t-3);
+}
+
+#empty h1 {
+  margin: 0;
+  font: var(--t-title-weight) var(--t-text-lg) / 1.25 var(--t-font-title);
+}
+
+#empty p {
+  margin: 0;
+  color: var(--t-muted);
+  font-size: var(--t-text-md);
+}
+
+#empty .empty-acts {
+  display: flex;
+  gap: var(--t-2);
+  margin-top: var(--t-4);
+}
+
+#empty .empty-keys {
+  margin-top: var(--t-3);
+  font-size: var(--t-text-sm);
+}
+
+/* ---------- The word count ---------- */
+
+#count {
+  position: fixed;
+  right: var(--t-4);
+  bottom: var(--t-3);
+  padding: 2px var(--t-2);
+  border-radius: var(--t-r-pill);
+  background: var(--t-bar);
+  color: var(--t-muted);
+  font-size: var(--t-text-xs);
+  pointer-events: none;
+}

@@ -1,0 +1,13 @@
+/* The settings window: tofu's groups of rows, and nothing else. */
+@import "tofu/tofu.css";
+
+.settings {
+  padding: var(--t-4) var(--t-5) var(--t-1);
+}
+
+/* The window is a Mac one, used with a pointer: nothing in it is selected by dragging over it. */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}

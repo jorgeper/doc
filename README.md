@@ -1,0 +1,73 @@
+# doc
+
+A small, fast markdown editor for the Mac. One window, one file at a time. The file is shown as it reads,
+and the markdown behind any piece of it (a heading's `##`, a link's address) appears when the cursor is on
+it, so it is edited in place.
+
+It is a thin Swift app around one web page: [CodeMirror 6](https://codemirror.net) for the editing, and
+[tofu](https://github.com/jorgeper/tofu) for the look.
+
+## Build it (on a Mac)
+
+Needs [Bun](https://bun.sh) and Xcode's command line tools (`xcode-select --install`).
+
+```sh
+mac/build.sh
+open build/doc.app
+```
+
+To open a file from the terminal: `open -a build/doc.app notes.md`.
+
+`mac/dmg.sh` builds the app and packs it as `build/doc.dmg`, a disk image to install it from.
+
+### First launch on macOS
+
+doc isn't signed with an Apple Developer ID or notarized, so Gatekeeper blocks the first open of a copy
+that was downloaded. Depending on your macOS version it says *"Apple could not verify 'doc' is free of
+malware"* or *"'doc' is damaged and can't be opened"*. Neither means the download is broken; it is how
+Gatekeeper words it for unsigned apps. Click **Cancel** or **Done** (not Move to Trash), then clear the
+quarantine flag:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/doc.app
+```
+
+Or, when macOS offers it: System Settings → Privacy & Security → scroll to *"doc" was blocked…* →
+**Open Anyway**. It is a one-time step for each copy you download. A copy you built yourself on the same
+Mac opens without it.
+
+The pages use the CSS `light-dark()` function, which needs Safari 17.5 or later on the Mac.
+
+## Work on the editor (anywhere)
+
+The editor is a web page, so most work on it needs no Mac:
+
+```sh
+bun install
+bun run dev         # the editor in a browser; add ?sample to the address for a file to try
+bun test            # what the live preview hides and shows
+bun run typecheck
+bun run build       # the pages as plain files in dist/web/, which the app carries
+bun run preview     # serves dist/web/ as built
+```
+
+In a browser there is no app around the page, so files come from a file chooser or a drop and are not
+saved, and ⌘, opens the settings page in another tab.
+
+## What is where
+
+| | |
+|---|---|
+| `web/live.ts` | The live preview: which markdown characters are hidden, and what stands in for bullets, tasks, rules and pictures. |
+| `web/main.ts` | The editor's page, and `window.doc`, which the app drives it through. |
+| `web/host.ts` | The messages between the pages and the app, and the settings. |
+| `web/editor.css` | The editor's look, from tofu's tokens. |
+| `web/settings.*` | The settings window's page. |
+| `mac/Sources/` | The app: the window, the menus, opening and saving, the settings window. |
+| `mac/build.sh` | Builds `build/doc.app`. |
+| `art/` | Icon drafts. `web/icon.svg` and `mac/icon.png` are the one in use. |
+
+## Not there yet
+
+- Tables are shown as their markdown, in a fixed-width font.
+- Code blocks are not coloured by language.
