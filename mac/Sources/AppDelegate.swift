@@ -194,35 +194,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
 
-    /// Runs `then` once the open file has no unsaved changes: at once if it has none, after saving if it is
-    /// saved automatically, and otherwise after asking. `cancelled` runs if the person backs out.
-    private func settle(cancelled: (() -> Void)? = nil, _ then: @escaping () -> Void) {
+    private enum Unsaved {
+        case save, discard, cancel
+    }
+
+    /// What to do with changes that are not saved: saved without asking if the file is saved automatically,
+    /// and otherwise whatever the person answers.
+    private func askAboutUnsaved() -> Unsaved {
+        if fileURL != nil && Settings.autosave { return .save }
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save the changes to \(fileURL?.lastPathComponent ?? "this new file")?"
+        alert.informativeText = "Your changes will be lost if you don't save them."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .save
+        case .alertSecondButtonReturn: return .discard
+        default: return .cancel
+        }
+    }
+
+    /// Runs `then` once the open file has no unsaved changes: at once if it has none, and otherwise after they
+    /// are saved or the person lets them go. If the person backs out, `then` does not run.
+    private func settle(_ then: @escaping () -> Void) {
         saveTimer?.invalidate()
         guard edited else {
             then()
             return
         }
-        let finish: (Bool) -> Void = { saved in
-            if saved { then() } else { cancelled?() }
-        }
-        if fileURL != nil && Settings.autosave {
-            save(then: finish)
-            return
-        }
-        let alert = NSAlert()
-        alert.messageText = "Save the changes to \(fileURL?.lastPathComponent ?? "this new file")?"
-        alert.informativeText = "They will be lost if you don't save them."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Don't Save")
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            save(then: finish)
-        case .alertSecondButtonReturn:
+        switch askAboutUnsaved() {
+        case .save:
+            save { saved in
+                if saved { then() }
+            }
+        case .discard:
             edited = false
             then()
-        default:
-            cancelled?()
+        case .cancel:
+            break
         }
     }
 
@@ -412,16 +422,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender === window, edited else { return true }
-        settle { [weak self] in self?.window?.close() }
+        // The window closes a moment later, once this question to it has been answered with "not yet".
+        settle { [weak self] in
+            DispatchQueue.main.async { self?.window?.close() }
+        }
         return false
     }
 
+    /// Quitting with changes that are not saved asks first: Save, Don't Save, or Cancel (which stays open).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        saveTimer?.invalidate()
         guard edited else { return .terminateNow }
-        settle(cancelled: { NSApp.reply(toApplicationShouldTerminate: false) }) {
-            NSApp.reply(toApplicationShouldTerminate: true)
+        switch askAboutUnsaved() {
+        case .discard:
+            return .terminateNow
+        case .cancel:
+            return .terminateCancel
+        case .save:
+            // Saving takes a moment (the words come from the page), so the answer follows: quit if it was
+            // saved, stay open if it was not.
+            save { saved in
+                DispatchQueue.main.async { NSApp.reply(toApplicationShouldTerminate: saved) }
+            }
+            return .terminateLater
         }
-        return .terminateLater
     }
 
     // MARK: Settings

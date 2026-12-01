@@ -6,7 +6,7 @@ enum Settings {
         "theme": "system",
         "textSize": "medium",
         "lineWidth": "medium",
-        "autosave": true,
+        "autosave": false,
         "spelling": true,
         "wordCount": false,
     ]
