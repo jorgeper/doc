@@ -5,6 +5,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { isDrawn } from "./table.ts";
 
 type Span = { from: number; to: number };
 
@@ -299,7 +300,8 @@ export function build(state: EditorState, visible: readonly Span[], focused: boo
             });
             return false;
           case "Table":
-            eachLine(node.from, node.to, (from) => lineClass(from, "doc-table"));
+            // A table drawn as a grid has no lines of its own; as markdown, its lines are set in fixed width.
+            if (!isDrawn(state, node.from)) eachLine(node.from, node.to, (from) => lineClass(from, "doc-table"));
             return false;
           case "HorizontalRule":
             if (lineTouched(node.from)) show(node.from, node.to);

@@ -29,9 +29,9 @@ du -sh ~/Photos
 
 ---
 
-| Day | Miles |
-|-----|-------|
-| Sat | 9     |
-| Sun | 4     |
+| Day | Walk | Miles |
+|-----|------|------:|
+| Sat | The ridge, by `the east gate` | 9 |
+| Sun | **Lake loop**, then the [café](https://example.net/cafe) if it is open, which it usually is on a Sunday afternoon in summer | 4 |
 
 More at <https://example.net/hills> or https://example.net/cabin.

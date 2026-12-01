@@ -6,9 +6,10 @@ import { deleteMarkupBackward, insertNewlineContinueMarkup, markdownLanguage } f
 import { search, searchKeymap } from "@codemirror/search";
 import { Annotation, Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
-import { inApp, onSettingsKept, post, savedSettings, type Settings } from "./host.ts";
+import { follow, inApp, onSettingsKept, post, savedSettings, type Settings } from "./host.ts";
 import { livePreview, setPictureBase } from "./live.ts";
 import sample from "./sample.md" with { type: "text" };
+import { tablePreview } from "./table.ts";
 
 const page = document.querySelector<HTMLElement>("#page")!;
 const empty = document.querySelector<HTMLElement>("#empty")!;
@@ -68,6 +69,7 @@ function fresh(text: string): EditorState {
       EditorView.lineWrapping,
       markdownLanguage,
       livePreview,
+      tablePreview,
       search({ top: true }),
       spelling.of(EditorView.contentAttributes.of({ spellcheck: String(settings.spelling) })),
       Prec.high(
@@ -92,8 +94,7 @@ function fresh(text: string): EditorState {
           const href = (event.target as Element).closest<HTMLElement>("[data-href]")?.dataset.href;
           if (!href) return false;
           event.preventDefault();
-          if (inApp) post({ type: "url", href });
-          else window.open(href, "_blank", "noreferrer");
+          follow(href);
           return true;
         },
       }),

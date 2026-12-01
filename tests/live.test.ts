@@ -4,7 +4,9 @@ import { markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "bun:test";
+import { syntaxTree } from "@codemirror/language";
 import { build } from "../web/live.ts";
+import { readTable } from "../web/table.ts";
 
 /** The text as it reads with the cursor at `cursor` (or with the editor not in use, when there is none):
     hidden characters left out, and each widget named in brackets. */
@@ -69,4 +71,18 @@ test("a picture stands in for its markdown", () => {
 
 test("nothing shows its markdown while the editor is not in use", () => {
   expect(shown("# Title")).toBe("Title");
+});
+
+test("a table is read into its cells, with their bold, code and links", () => {
+  const text = "| Command | Does |\n|---|:-:|\n| `make sim` | **Builds** it |\n| x || [y](https://example.net) |";
+  const state = EditorState.create({ doc: text, extensions: [markdownLanguage] });
+  ensureSyntaxTree(state, text.length, 5000);
+  const table = readTable(state, syntaxTree(state).topNode.getChild("Table")!)!;
+  expect(table.align).toEqual(["", "center"]);
+  expect(table.head.map((cell) => cell.pieces)).toEqual([["Command"], ["Does"]]);
+  expect(table.rows[0]!.map((cell) => cell.pieces)).toEqual([
+    [{ tag: "code", href: undefined, kids: ["make sim"] }],
+    [{ tag: "strong", href: undefined, kids: ["Builds"] }, " it"],
+  ]);
+  expect(table.rows[1]!.map((cell) => cell.pieces)).toEqual([["x"], [], [{ tag: "a", href: "https://example.net", kids: ["y"] }]]);
 });

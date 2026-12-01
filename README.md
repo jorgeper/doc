@@ -59,6 +59,7 @@ saved, and ⌘, opens the settings page in another tab.
 | | |
 |---|---|
 | `web/live.ts` | The live preview: which markdown characters are hidden, and what stands in for bullets, tasks, rules and pictures. |
+| `web/table.ts` | Tables: drawn as a grid, and back to markdown while the cursor is in one. |
 | `web/main.ts` | The editor's page, and `window.doc`, which the app drives it through. |
 | `web/host.ts` | The messages between the pages and the app, and the settings. |
 | `web/editor.css` | The editor's look, from tofu's tokens. |
@@ -69,5 +70,5 @@ saved, and ⌘, opens the settings page in another tab.
 
 ## Not there yet
 
-- Tables are shown as their markdown, in a fixed-width font.
+- A table inside a list or a quote is shown as its markdown; one on its own lines is drawn as a grid.
 - Code blocks are not coloured by language.

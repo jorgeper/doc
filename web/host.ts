@@ -30,12 +30,22 @@ export type Message =
   | { type: "makeDefault" };
 
 type Handler = { postMessage(message: Message): void };
-const handler = (window as unknown as { webkit?: { messageHandlers?: { doc?: Handler } } }).webkit?.messageHandlers?.doc;
+// (There is no window at all when the tests load this file.)
+const handler =
+  typeof window === "undefined"
+    ? undefined
+    : (window as unknown as { webkit?: { messageHandlers?: { doc?: Handler } } }).webkit?.messageHandlers?.doc;
 
 export const inApp = handler !== undefined;
 
 export function post(message: Message) {
   handler?.postMessage(message);
+}
+
+/** Follows a link: the app opens it in the browser; a browser opens it in another tab. */
+export function follow(href: string) {
+  if (inApp) post({ type: "url", href });
+  else window.open(href, "_blank", "noreferrer");
 }
 
 /** Where a browser keeps the settings, since there is no app to keep them. */

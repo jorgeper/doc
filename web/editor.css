@@ -181,6 +181,44 @@ body {
   font-size: 0.82em;
 }
 
+/* A table drawn as a grid, in place of its markdown. */
+#page .doc-table-view {
+  padding: var(--t-1) 0;
+  overflow-x: auto;
+  cursor: text;
+}
+
+/* The editor breaks long words anywhere to keep its lines in the column; a table's columns size themselves. */
+#page .doc-table-view table {
+  border-collapse: collapse;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+#page .doc-table-view th,
+#page .doc-table-view td {
+  padding: 7px var(--t-4) 7px 0;
+  border-bottom: 1px solid var(--t-hair);
+  text-align: left;
+  vertical-align: top;
+}
+
+#page .doc-table-view th {
+  border-bottom-width: 2px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#page .doc-table-view :is(th, td):last-child {
+  padding-right: 0;
+}
+
+#page .doc-table-view tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 /* Lists. The indent, the bullet and the number each have a set width, so a long item wraps under its words. */
 #page .doc-indent,
 #page .doc-bullet,
