@@ -7,6 +7,11 @@ it, so it is edited in place.
 It is a thin Swift app around one web page: [CodeMirror 6](https://codemirror.net) for the editing, and
 [tofu](https://github.com/jorgeper/tofu) for the look.
 
+## Install it
+
+Download `doc.dmg` from the [releases](https://github.com/jorgeper/doc/releases), open it, and drag doc into
+Applications. Before the first open, see [First launch on macOS](#first-launch-on-macos) below.
+
 ## Build it (on a Mac)
 
 Needs [Bun](https://bun.sh) and Xcode's command line tools (`xcode-select --install`).
