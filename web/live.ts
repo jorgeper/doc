@@ -79,23 +79,72 @@ class Checkbox extends WidgetType {
 }
 
 class Picture extends WidgetType {
+  /** `width` and `height` are CSS lengths, or empty for the picture's own size. */
   constructor(
     readonly src: string,
     readonly alt: string,
+    readonly width = "",
+    readonly height = "",
   ) {
     super();
   }
   eq(other: Picture) {
-    return other.src === this.src && other.alt === this.alt;
+    return other.src === this.src && other.alt === this.alt && other.width === this.width && other.height === this.height;
   }
   toDOM(view: EditorView) {
     const el = document.createElement("img");
     el.className = "doc-picture";
     el.alt = this.alt;
     el.src = pictureAddress(this.src);
+    // With a width, the height follows from the picture's shape, so it is never squeezed out of shape.
+    if (this.width) el.style.width = this.width;
+    else if (this.height) el.style.height = this.height;
     el.addEventListener("load", () => view.requestMeasure());
+    // A press on the picture puts the cursor on it, which shows the markdown it was drawn from.
+    el.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
+      view.focus();
+    });
     return el;
   }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+/** An `<img>` tag written in the markdown, and where it stands in the text it was found in. */
+export type Tag = { from: number; to: number; src: string; alt: string; width: string; height: string };
+
+const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** A size as it is written in a tag (`300`, `300px`, `50%`), as a CSS length; empty if it is not one. */
+function length(value: string): string {
+  const found = /^\s*(\d+(?:\.\d+)?)\s*(px|%|em|rem|vw)?\s*$/i.exec(value);
+  return found ? found[1] + (found[2] ?? "px").toLowerCase() : "";
+}
+
+/** Every `<img>` tag with a `src` in a piece of HTML. A size comes from `width` and `height`, or from `style`. */
+export function pictureTags(html: string): Tag[] {
+  const out: Tag[] = [];
+  for (const tag of html.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const given: Record<string, string> = {};
+    for (const part of tag[0].slice(4).matchAll(/([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
+      const value = (part[2] ?? part[3] ?? part[4] ?? "").replace(/&(amp|lt|gt|quot|apos);/g, (_all, name: string) => entities[name] ?? "");
+      given[part[1]!.toLowerCase()] ??= value;
+    }
+    if (!given.src) continue;
+    const styled = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(given.style ?? "")?.[1] ?? "";
+    out.push({
+      from: tag.index,
+      to: tag.index + tag[0].length,
+      src: given.src,
+      alt: given.alt ?? "",
+      width: length(styled("width")) || length(given.width ?? ""),
+      height: length(styled("height")) || length(given.height ?? ""),
+    });
+  }
+  return out;
 }
 
 const hidden = Decoration.replace({});
@@ -218,6 +267,25 @@ export function build(state: EditorState, visible: readonly Span[], focused: boo
     }
   };
 
+  /** HTML is shown as it is written, except its pictures: an `<img>` tag is drawn, at the size it asks for. */
+  const html = (node: SyntaxNode) => {
+    let at = node.from;
+    for (const tag of pictureTags(doc.sliceString(node.from, node.to))) {
+      const from = node.from + tag.from;
+      const to = node.from + tag.to;
+      const widget = new Picture(tag.src, tag.alt, tag.width, tag.height);
+      // A tag broken over lines cannot be swapped for its picture, so it keeps its words too.
+      if (touches(from, to) || doc.lineAt(from).number !== doc.lineAt(to).number) {
+        out.push(Decoration.widget({ widget, side: 1 }).range(to));
+        continue;
+      }
+      show(at, from);
+      out.push(Decoration.replace({ widget }).range(from, to));
+      at = to;
+    }
+    show(at, node.to);
+  };
+
   const fenced = (node: SyntaxNode) => {
     const shown = touches(node.from, node.to);
     const fences = node.getChildren("CodeMark");
@@ -334,6 +402,8 @@ export function build(state: EditorState, visible: readonly Span[], focused: boo
             return false;
           case "HTMLBlock":
           case "HTMLTag":
+            html(node);
+            return false;
           case "Comment":
           case "CommentBlock":
           case "LinkReference":

@@ -5,7 +5,7 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { expect, test } from "bun:test";
 import { syntaxTree } from "@codemirror/language";
-import { build } from "../web/live.ts";
+import { build, pictureTags } from "../web/live.ts";
 import { readTable } from "../web/table.ts";
 
 /** The text as it reads with the cursor at `cursor` (or with the editor not in use, when there is none):
@@ -85,4 +85,13 @@ test("a table is read into its cells, with their bold, code and links", () => {
     [{ tag: "strong", href: undefined, kids: ["Builds"] }, " it"],
   ]);
   expect(table.rows[1]!.map((cell) => cell.pieces)).toEqual([["x"], [], [{ tag: "a", href: "https://example.net", kids: ["y"] }]]);
+});
+
+test("an <img> tag is read with its address and its size", () => {
+  const tags = pictureTags(`<p align="center"><img src="shots/a b.png" alt='One &amp; two' width="300"> <img width=50% src=b.png><img alt="none"></p>`);
+  expect(tags.map(({ src, alt, width, height }) => ({ src, alt, width, height }))).toEqual([
+    { src: "shots/a b.png", alt: "One & two", width: "300px", height: "" },
+    { src: "b.png", alt: "", width: "50%", height: "" },
+  ]);
+  expect(pictureTags(`<img src="c.png" height="40" style="width: 12em">`)[0]).toMatchObject({ width: "12em", height: "40px" });
 });
