@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private var waiting: URL?
     private var saveTimer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
+    /// Looks for the file again while it is not where it was, since there is nothing to watch then.
+    private var lookTimer: Timer?
 
     private let markdown = UTType("net.daringfireball.markdown") ?? UTType(filenameExtension: "md") ?? .plainText
 
@@ -151,6 +153,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         case "change":
             edited = true
             scheduleSave()
+        case "reload":
+            reloadFromDisk()
+        case "keep":
+            keepMine()
         case "new":
             // The page has already started an empty file, from its "Nothing open" page.
             show(nil)
@@ -239,11 +245,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private func scheduleSave() {
         saveTimer?.invalidate()
         guard Settings.autosave, fileURL != nil else { return }
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.save() }
+        saveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.save(quiet: true) }
     }
 
     /// Writes the file, first asking where if it has never been saved (or if `asking` is true: Save As).
-    private func save(asking: Bool = false, then: ((Bool) -> Void)? = nil) {
+    /// Changes made to the file elsewhere are never written over without a word: the person is asked first, or,
+    /// when the save is one nobody asked for (`quiet`: saving automatically), nothing is written and the
+    /// banner says why.
+    private func save(asking: Bool = false, quiet: Bool = false, then: ((Bool) -> Void)? = nil) {
         saveTimer?.invalidate()
         guard isOpen else {
             then?(true)
@@ -269,11 +278,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
                 then?(false)
                 return
             }
+            // A place just chosen in the save panel has been asked about there.
+            if !asking, url == self.fileURL, self.changedElsewhere(url, writing: text) {
+                if quiet {
+                    self.lookAtDisk()
+                    then?(false)
+                    return
+                }
+                switch self.askAboutOverwriting(url) {
+                case .replace:
+                    break
+                case .saveAs:
+                    self.save(asking: true, then: then)
+                    return
+                case .cancel:
+                    self.lookAtDisk()
+                    then?(false)
+                    return
+                }
+            }
             do {
                 // The words are written to a new file that then takes the old one's place, so a failure part
                 // way through leaves the old file whole.
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 self.onDisk = text
+                self.run("doc.clearNotice()")
                 if url != self.fileURL {
                     self.show(url)
                     NSDocumentController.shared.noteNewRecentDocumentURL(url)
@@ -289,13 +318,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         }
     }
 
-    /// Watches the open file, to take in changes another app makes to it.
+    // MARK: Changes made elsewhere
+
+    /// Whether the file holds something other than what was last read or written here, and other than what
+    /// is about to be written. A file that is gone has nothing in it to lose.
+    private func changedElsewhere(_ url: URL, writing text: String) -> Bool {
+        guard let had = onDisk, FileManager.default.fileExists(atPath: url.path) else { return false }
+        let now = try? String(contentsOf: url, encoding: .utf8)
+        return now != had && now != text
+    }
+
+    private enum Overwrite {
+        case replace, saveAs, cancel
+    }
+
+    private func askAboutOverwriting(_ url: URL) -> Overwrite {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "\u{201C}\(url.lastPathComponent)\u{201D} has changed on disk since doc last read it."
+        alert.informativeText = "Saving here would replace those changes with yours. You can save yours as another file, or cancel and reload the file from the banner."
+        alert.addButton(withTitle: "Save As\u{2026}")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Replace").hasDestructiveAction = true
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .saveAs
+        case .alertThirdButtonReturn: return .replace
+        default: return .cancel
+        }
+    }
+
+    /// Watches the open file, to notice changes another app makes to it.
     private func watch() {
         watcher?.cancel()
         watcher = nil
+        lookTimer?.invalidate()
+        lookTimer = nil
         guard let url = fileURL else { return }
         let descriptor = Darwin.open(url.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else {
+            // Nothing is there to watch. Look again now and then, in case it comes back.
+            lookTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+                guard let self, let url = self.fileURL, FileManager.default.fileExists(atPath: url.path) else { return }
+                self.watch()
+                self.lookAtDisk()
+            }
+            return
+        }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .delete, .rename], queue: .main)
         source.setEventHandler { [weak self] in self?.changedOnDisk() }
         source.setCancelHandler { Darwin.close(descriptor) }
@@ -306,13 +374,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     private func changedOnDisk() {
         // Many apps save by putting a new file in the old one's place, so look a moment later, by name.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, let url = self.fileURL else { return }
+            guard let self, self.fileURL != nil else { return }
             self.watch()
-            // Changes typed here and not saved yet win: the file on disk is left for the next save to replace.
-            guard !self.edited, let text = try? String(contentsOf: url, encoding: .utf8), text != self.onDisk else { return }
-            self.onDisk = text
-            self.run("doc.reload(text)", ["text": text])
+            self.lookAtDisk()
         }
+    }
+
+    /// Compares the file with what was last read or written here, and puts up the banner when they differ (or
+    /// when the file is gone), and takes it down when they do not. Nothing in the editor is changed: the
+    /// person answers the banner.
+    private func lookAtDisk() {
+        guard let url = fileURL else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            run("doc.goneFromDisk()")
+            return
+        }
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        guard text != onDisk else {
+            run("doc.clearNotice()")
+            return
+        }
+        run("return doc.changedOnDisk(text, unsaved)", ["text": text, "unsaved": edited]) { [weak self] differs in
+            // The file holds the very words in the editor: there is nothing to tell, and nothing to save.
+            guard let self, (differs as? Bool) == false, url == self.fileURL else { return }
+            self.saveTimer?.invalidate()
+            self.onDisk = text
+            self.edited = false
+        }
+    }
+
+    /// The banner's "Reload": the file's words take the place of the ones in the editor.
+    private func reloadFromDisk() {
+        guard let url = fileURL else { return }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            saveTimer?.invalidate()
+            onDisk = text
+            edited = false
+            run("doc.reload(text); doc.clearNotice()", ["text": text])
+        } catch {
+            NSAlert(error: error).runModal()
+            lookAtDisk()
+        }
+    }
+
+    /// The banner's "Keep mine": the words in the editor stay, and the next save puts them in the file in
+    /// place of what is there now, which the person has been told about.
+    private func keepMine() {
+        guard let url = fileURL, FileManager.default.fileExists(atPath: url.path) else { return }
+        onDisk = try? String(contentsOf: url, encoding: .utf8)
+        edited = true
+        scheduleSave()
     }
 
     // MARK: Menus

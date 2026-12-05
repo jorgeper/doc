@@ -25,6 +25,9 @@ export type Message =
   | { type: "change" }
   | { type: "open" }
   | { type: "new" }
+  /** The banner's answers to a file that changed on disk: take the file's words, or keep the ones here. */
+  | { type: "reload" }
+  | { type: "keep" }
   | { type: "url"; href: string }
   | { type: "set"; key: keyof Settings; value: string | boolean }
   | { type: "makeDefault" };

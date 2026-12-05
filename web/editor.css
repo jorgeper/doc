@@ -30,8 +30,26 @@ body {
   overflow: hidden;
 }
 
+/* The banner, when there is one, and under it the page, which takes the rest of the window. */
+body {
+  display: flex;
+  flex-direction: column;
+}
+
 #page {
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---------- The file changed on disk ---------- */
+
+#notice {
+  flex: none;
+  flex-wrap: wrap;
+  padding: var(--t-2) var(--t-4);
+  border-bottom: 1px solid var(--t-hair);
+  border-radius: 0;
+  font-size: var(--t-text-sm);
 }
 
 /* ---------- The text ---------- */

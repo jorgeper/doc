@@ -8,6 +8,14 @@
     <script type="module" src="./main.ts"></script>
   </head>
   <body>
+    <div id="notice" class="t-banner warn" role="status" hidden>
+      <span class="t-dot warn"></span>
+      <span id="notice-text"></span>
+      <span class="t-spacer"></span>
+      <button class="t-btn small primary" type="button" id="notice-reload"></button>
+      <button class="t-btn small" type="button" id="notice-keep"></button>
+    </div>
+
     <main id="page"></main>
 
     <section id="empty" hidden>

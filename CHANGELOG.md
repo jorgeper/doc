@@ -3,3 +3,18 @@
 What changed for the people who use doc, newest first.
 
 ## Unreleased
+
+### Added
+
+- When another app changes the file that is open, a banner at the top of the window says so, with a button to
+  reload the file and one to keep what is in the window. It also says when the file was moved or deleted.
+
+### Changed
+
+- A file changed by another app is no longer reloaded by itself: the banner asks first.
+
+### Fixed
+
+- Saving no longer replaces changes another app made to the file without a word. doc asks first, and you can
+  save yours as another file, replace the file, or cancel. A file that is saved automatically is left alone
+  until you answer the banner.

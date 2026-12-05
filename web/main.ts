@@ -8,12 +8,17 @@ import { Annotation, Compartment, EditorSelection, EditorState, Prec } from "@co
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { follow, inApp, onSettingsKept, post, savedSettings, type Settings } from "./host.ts";
 import { livePreview, setPictureBase } from "./live.ts";
+import { type Notice, noticeWords } from "./notice.ts";
 import sample from "./sample.md" with { type: "text" };
 import { tablePreview } from "./table.ts";
 
 const page = document.querySelector<HTMLElement>("#page")!;
 const empty = document.querySelector<HTMLElement>("#empty")!;
 const count = document.querySelector<HTMLElement>("#count")!;
+const notice = document.querySelector<HTMLElement>("#notice")!;
+const noticeText = document.querySelector<HTMLElement>("#notice-text")!;
+const noticeReload = document.querySelector<HTMLButtonElement>("#notice-reload")!;
+const noticeKeep = document.querySelector<HTMLButtonElement>("#notice-keep")!;
 
 let settings = savedSettings();
 
@@ -49,6 +54,18 @@ const wrap = (chars: string) => (view: EditorView) => {
   return true;
 };
 
+/** What the banner is saying about the file on disk, if anything. */
+let noticed: Notice | undefined;
+function drawNotice() {
+  notice.hidden = noticed === undefined;
+  if (!noticed) return;
+  const words = noticeWords(noticed);
+  noticeText.textContent = words.text;
+  noticeReload.hidden = words.reload === undefined;
+  noticeReload.textContent = words.reload ?? "";
+  noticeKeep.textContent = words.keep;
+}
+
 let countTimer: ReturnType<typeof setTimeout> | undefined;
 function drawCount() {
   if (!settings.wordCount || !empty.hidden) {
@@ -83,7 +100,14 @@ function fresh(text: string): EditorState {
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) return;
-        if (!update.transactions.every((tr) => tr.annotation(fromApp))) post({ type: "change" });
+        if (!update.transactions.every((tr) => tr.annotation(fromApp))) {
+          post({ type: "change" });
+          // Typing under the banner: from now on, reloading would lose something.
+          if (noticed?.kind === "changed" && !noticed.unsaved) {
+            noticed = { kind: "changed", unsaved: true };
+            drawNotice();
+          }
+        }
         clearTimeout(countTimer);
         countTimer = setTimeout(drawCount, 200);
       }),
@@ -117,6 +141,7 @@ function apply(next: Settings) {
 
 /** Shows a file's text, from its first line, with nothing to undo. */
 function open(text: string, pictures = "") {
+  clearNotice();
   setPictureBase(pictures);
   view.setState(fresh(text));
   empty.hidden = true;
@@ -137,7 +162,42 @@ function reload(text: string) {
   });
 }
 
+/** Says that the file holds `text` now, which the app did not write. Answers false, and says nothing, when
+    those are the very words here. */
+function changedOnDisk(text: string, unsaved: boolean): boolean {
+  if (text === view.state.doc.toString()) {
+    clearNotice();
+    return false;
+  }
+  noticed = { kind: "changed", unsaved };
+  drawNotice();
+  return true;
+}
+
+/** Says that the file is no longer where it was. */
+function goneFromDisk() {
+  noticed = { kind: "gone" };
+  drawNotice();
+}
+
+function clearNotice() {
+  noticed = undefined;
+  drawNotice();
+}
+
+noticeReload.addEventListener("click", () => {
+  // The app reads the file and takes the banner down once it has.
+  post({ type: "reload" });
+  view.focus();
+});
+noticeKeep.addEventListener("click", () => {
+  clearNotice();
+  post({ type: "keep" });
+  view.focus();
+});
+
 function close() {
+  clearNotice();
   view.setState(fresh(""));
   page.hidden = true;
   empty.hidden = false;
@@ -147,6 +207,9 @@ function close() {
 const api = {
   open,
   reload,
+  changedOnDisk,
+  goneFromDisk,
+  clearNotice,
   close,
   apply,
   text: () => view.state.doc.toString(),
