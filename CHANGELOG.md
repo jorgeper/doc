@@ -4,6 +4,8 @@ What changed for the people who use doc, newest first.
 
 ## Unreleased
 
+## 0.1.0-alpha.6 - 2026-12-05
+
 ### Added
 
 - When another app changes the file that is open, a banner at the top of the window says so, with a button to
