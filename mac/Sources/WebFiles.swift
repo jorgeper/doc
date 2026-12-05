@@ -65,6 +65,11 @@ final class WebFiles: NSObject, WKURLSchemeHandler {
 /// A web view that hands a text file dropped on it to the app, to open, instead of showing it itself.
 final class DropWebView: WKWebView {
     var onDrop: ((URL) -> Void)?
+    /// Told when a file doc can open comes over the window, and when it leaves or is dropped.
+    var onDrag: ((Bool) -> Void)?
+    private var over = false {
+        didSet { if over != oldValue { onDrag?(over) } }
+    }
 
     private func textFile(_ sender: NSDraggingInfo) -> URL? {
         let found = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
@@ -74,14 +79,27 @@ final class DropWebView: WKWebView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        textFile(sender) != nil ? .copy : super.draggingEntered(sender)
+        guard textFile(sender) != nil else { return super.draggingEntered(sender) }
+        over = true
+        return .copy
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         textFile(sender) != nil ? .copy : super.draggingUpdated(sender)
     }
 
+    /// A drag the web view was never told had come in is not one to tell it has left.
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if over { over = false } else { super.draggingExited(sender) }
+    }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        over = false
+        super.draggingEnded(sender)
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        over = false
         guard let url = textFile(sender) else { return super.performDragOperation(sender) }
         onDrop?(url)
         return true

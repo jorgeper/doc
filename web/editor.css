@@ -357,6 +357,17 @@ body {
   margin-bottom: var(--t-3);
 }
 
+/* While a file is dragged over the window, Doc's mouth goes round. Both faces are in the page from the
+   start, so the second one is there the moment it is wanted. */
+#empty img.woo,
+#empty.over img:not(.woo) {
+  display: none;
+}
+
+#empty.over img.woo {
+  display: block;
+}
+
 #empty h1 {
   margin: 0;
   font: var(--t-title-weight) var(--t-text-lg) / 1.25 var(--t-font-title);

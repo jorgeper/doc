@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         let web = DropWebView(frame: .zero, configuration: configuration(files))
         web.setValue(false, forKey: "drawsBackground")
         web.onDrop = { [weak self] url in self?.open(url) }
+        web.onDrag = { [weak self] over in self?.run("doc.dragging(over)", ["over": over]) }
         self.web = web
 
         let window = NSWindow(

@@ -204,8 +204,14 @@ function close() {
   drawCount();
 }
 
+/** A file is being dragged over the window, or no longer is: Doc's face on the "Nothing open" page says so. */
+function dragging(over: boolean) {
+  empty.classList.toggle("over", over);
+}
+
 const api = {
   open,
+  dragging,
   reload,
   changedOnDisk,
   goneFromDisk,
@@ -258,8 +264,21 @@ function pick() {
 if (!inApp) {
   onSettingsKept(apply);
   document.addEventListener("dragover", (event) => event.preventDefault());
+  // A drag enters and leaves every element it crosses, so the ones it is inside are counted.
+  let inside = 0;
+  document.addEventListener("dragenter", (event) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    inside += 1;
+    dragging(true);
+  });
+  document.addEventListener("dragleave", () => {
+    inside = Math.max(0, inside - 1);
+    if (inside === 0) dragging(false);
+  });
   document.addEventListener("drop", async (event) => {
     event.preventDefault();
+    inside = 0;
+    dragging(false);
     const file = event.dataTransfer?.files[0];
     if (file) open(await file.text());
   });

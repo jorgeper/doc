@@ -8,6 +8,7 @@ What changed for the people who use doc, newest first.
 
 - When another app changes the file that is open, a banner at the top of the window says so, with a button to
   reload the file and one to keep what is in the window. It also says when the file was moved or deleted.
+- Doc's face on the "Nothing open" page changes while you drag a file over the window: his mouth goes round.
 
 ### Changed
 
