@@ -5,7 +5,23 @@ and the markdown behind any piece of it (a heading's `##`, a link's address) app
 it, so it is edited in place.
 
 It is a thin Swift app around one web page: [CodeMirror 6](https://codemirror.net) for the editing, and
-[tofu](https://github.com/jorgeper/tofu) for the look.
+[tofu](https://github.com/jorgeper/tofu) for the look. The same page works on its own in a browser, with
+nothing to install.
+
+## Use it in a browser
+
+Open <https://jorgeper.github.io/doc/>. It is the editor of the latest release, and your files stay on your
+computer: the page reads and writes them there and sends them nowhere.
+
+- **Chrome and Edge** save back to the file you opened, notice when another app changes it, and can save
+  automatically. The browser asks once whether doc may change the file.
+- **Safari and Firefox** do not let a page write to a file, so saving downloads a copy to your downloads
+  folder each time.
+- **Pictures** kept beside the file show a button in their place until you choose the folder the file is in:
+  a page is given one file, not what is around it. Some browsers word that as "uploading" the folder; nothing
+  is uploaded.
+- The menu is the button in the top corner. ⌘O, ⌘S, ⇧⌘S, ⌘F and ⌘, work as in the app (Ctrl in place of ⌘
+  outside the Mac); New and Close are in the menu only, because browsers keep ⌘N and ⌘W for themselves.
 
 ## Install it
 
@@ -49,15 +65,15 @@ The editor is a web page, so most work on it needs no Mac:
 
 ```sh
 bun install
-bun run dev         # the editor in a browser; add ?sample to the address for a file to try
+bun run dev         # the web version in a browser; add ?sample to the address for a file to try
 bun test            # what the live preview hides and shows
 bun run typecheck
 bun run build       # the pages as plain files in dist/web/, which the app carries
 bun run preview     # serves dist/web/ as built
 ```
 
-In a browser there is no app around the page, so files come from a file chooser or a drop and are not
-saved, and ⌘, opens the settings page in another tab.
+In a browser there is no app around the page, so the page does the app's part itself (`web/browser.ts`):
+that is the web version. The `pages` workflow publishes `dist/web/` to GitHub Pages for every release tag.
 
 ## What is where
 
@@ -67,6 +83,8 @@ saved, and ⌘, opens the settings page in another tab.
 | `web/table.ts` | Tables: drawn as a grid, and back to markdown while the cursor is in one. |
 | `web/main.ts` | The editor's page, and `window.doc`, which the app drives it through. |
 | `web/host.ts` | The messages between the pages and the app, and the settings. |
+| `web/browser.ts` | The web version: what the app does around the page, done by the page in a browser. |
+| `web/pictures.ts` | Where a picture's path leads in the folder chosen in a browser. |
 | `web/editor.css` | The editor's look, from tofu's tokens. |
 | `web/settings.*` | The settings window's page. |
 | `mac/Sources/` | The app: the window, the menus, opening and saving, the settings window. |

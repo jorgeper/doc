@@ -1,15 +1,14 @@
 /* The editor's page: one file at a time, or the "Nothing open" page when there is none. The Mac app drives it
-   through `window.doc`, and hears from it through host.ts. */
+   through `window.doc`, and hears from it through host.ts. In a browser, browser.ts does what the app does. */
 
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkup, markdownLanguage } from "@codemirror/lang-markdown";
 import { search, searchKeymap } from "@codemirror/search";
 import { Annotation, Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
-import { follow, inApp, onSettingsKept, post, savedSettings, type Settings } from "./host.ts";
-import { livePreview, setPictureBase } from "./live.ts";
+import { follow, inApp, post, savedSettings, type Settings } from "./host.ts";
+import { livePreview, type Pictures, redrawPictures, setPictureBase, setPictures } from "./live.ts";
 import { type Notice, noticeWords } from "./notice.ts";
-import sample from "./sample.md" with { type: "text" };
 import { tablePreview } from "./table.ts";
 
 const page = document.querySelector<HTMLElement>("#page")!;
@@ -151,6 +150,12 @@ function open(text: string, pictures = "") {
   drawCount();
 }
 
+/** In a browser: where pictures named with a path come from, now that a folder was chosen or let go. */
+function pictures(from: Pictures | undefined) {
+  setPictures(from);
+  view.dispatch({ effects: redrawPictures.of(null) });
+}
+
 /** Takes in a file that changed on disk while open, keeping the cursor near where it was. */
 function reload(text: string) {
   if (text === view.state.doc.toString()) return;
@@ -218,6 +223,7 @@ const api = {
   clearNotice,
   close,
   apply,
+  pictures,
   text: () => view.state.doc.toString(),
   undo: () => undo(view),
   redo: () => redo(view),
@@ -234,62 +240,21 @@ function start() {
 }
 
 document.querySelector("#new")!.addEventListener("click", start);
-document.querySelector("#open")!.addEventListener("click", () => {
-  if (inApp) post({ type: "open" });
-  else pick();
-});
+document.querySelector("#open")!.addEventListener("click", () => post({ type: "open" }));
 
 // Typing on the "Nothing open" page starts a new file with what was typed.
 document.addEventListener("keydown", (event) => {
   if (empty.hidden || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+  // Not while a dialog or a menu is open over the page: the key was meant for that.
+  if (document.querySelector("dialog[open], [popover]:popover-open")) return;
   start();
 });
 
 apply(settings);
 close();
 
-// In a browser, with no app around the page: files come from a file chooser or a drop, and the settings
-// page (⌘, opens it in another tab) keeps what is chosen in the browser.
-function pick() {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".md,.markdown,.txt,text/markdown,text/plain";
-  input.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    if (file) open(await file.text());
-  });
-  input.click();
-}
-
-if (!inApp) {
-  onSettingsKept(apply);
-  document.addEventListener("dragover", (event) => event.preventDefault());
-  // A drag enters and leaves every element it crosses, so the ones it is inside are counted.
-  let inside = 0;
-  document.addEventListener("dragenter", (event) => {
-    if (!event.dataTransfer?.types.includes("Files")) return;
-    inside += 1;
-    dragging(true);
-  });
-  document.addEventListener("dragleave", () => {
-    inside = Math.max(0, inside - 1);
-    if (inside === 0) dragging(false);
-  });
-  document.addEventListener("drop", async (event) => {
-    event.preventDefault();
-    inside = 0;
-    dragging(false);
-    const file = event.dataTransfer?.files[0];
-    if (file) open(await file.text());
-  });
-  document.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-      event.preventDefault();
-      window.open("./settings.html", "_blank");
-    }
-  });
-  // Add ?sample to the address to start with a file that has a little of everything in it.
-  if (new URLSearchParams(location.search).has("sample")) open(sample);
-}
+// In a browser there is no app around the page, so the page does the app's part itself. That part runs only
+// there.
+if (!inApp) void import("./browser.ts").then((browser) => browser.start(api));
 
 post({ type: "ready" });

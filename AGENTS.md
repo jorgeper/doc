@@ -1,6 +1,7 @@
 # Working on doc
 
-doc is a small, fast markdown editor for the Mac: a thin Swift app around one web page. The
+doc is a small, fast markdown editor for the Mac: a thin Swift app around one web page, which is also the web
+version when it is opened in a browser. The
 [README](README.md) says how to build it, how to work on the editor, and what is where.
 
 ## How work is done here

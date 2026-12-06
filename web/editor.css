@@ -294,6 +294,35 @@ body {
   border-radius: var(--t-r-md);
 }
 
+/* In a browser, the place of a picture named with a path. */
+#page .doc-picture-slot {
+  display: block;
+  text-indent: 0;
+}
+
+/* What is in it before the picture's folder has been chosen: the path, and a button. */
+#page .doc-picture-wait {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--t-2) var(--t-3);
+  max-width: 100%;
+  margin: var(--t-1) 0;
+  padding: var(--t-2) var(--t-3);
+  border: 1px dashed var(--t-hair);
+  border-radius: var(--t-r-md);
+  color: var(--t-muted);
+  font-family: var(--t-mono);
+  font-size: 0.82em;
+  text-indent: 0;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+#page .doc-picture-wait .t-btn {
+  font-family: var(--t-font);
+}
+
 /* ---------- Find ---------- */
 
 #page .cm-panels {
@@ -402,4 +431,59 @@ body {
   color: var(--t-muted);
   font-size: var(--t-text-xs);
   pointer-events: none;
+}
+
+/* ---------- In a browser: the menu and the settings ---------- */
+
+/* The one button on the page, in its top corner, clear of a scroll bar that is always shown. */
+#menu-button {
+  position: fixed;
+  top: 6px;
+  right: 18px;
+  z-index: 2;
+}
+
+/* The banner leaves the corner to the button. */
+.web #notice {
+  padding-right: 64px;
+}
+
+#menu .t-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+
+#menu .menu-keys {
+  margin-left: auto;
+  padding-left: var(--t-5);
+  color: var(--t-muted);
+  font-size: var(--t-text-sm);
+}
+
+/* The settings page, in a dialog: a title with a button to close it, and the page under it. */
+.doc-settings {
+  width: min(560px, calc(100% - 32px));
+  padding: 0;
+  background: var(--t-bg);
+  overflow: hidden;
+}
+
+.doc-settings header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--t-4) var(--t-4) 0 var(--t-5);
+}
+
+.doc-settings .t-dialog-title {
+  margin: 0;
+}
+
+.doc-settings iframe {
+  display: block;
+  width: 100%;
+  height: 420px;
+  max-height: calc(100dvh - 140px);
+  border: 0;
 }

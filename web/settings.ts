@@ -1,5 +1,6 @@
 /* The settings window's page. Each control shows one setting and tells the app when it is changed; the app
-   keeps the settings and passes them on to the editor. In a browser they are kept in the browser instead. */
+   keeps the settings and passes them on to the editor. In a browser they are kept in the browser instead, and
+   the page is shown in a dialog over the editor. */
 
 import { inApp, keepSettings, post, savedSettings, type Settings } from "./host.ts";
 
@@ -37,6 +38,17 @@ for (const box of document.querySelectorAll<HTMLInputElement>("input[data-key]")
 }
 
 document.querySelector("#default")!.addEventListener("click", () => post({ type: "makeDefault" }));
+
+if (!inApp) {
+  // What only the app can do is not offered: making doc the app that opens markdown files, and, in a browser
+  // that cannot write to a file, saving by itself.
+  document.querySelector<HTMLElement>("#files")!.hidden = true;
+  if (!("showSaveFilePicker" in window)) document.querySelector<HTMLElement>("#autosave")!.hidden = true;
+  // Escape closes the dialog the page is in, which cannot see a key pressed here.
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && window.parent !== window) window.parent.postMessage("doc-close-settings", location.origin);
+  });
+}
 
 draw();
 post({ type: "ready" });

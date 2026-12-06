@@ -2,7 +2,7 @@
    link's address) show only where the cursor is, so they can be edited in place. */
 
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Range } from "@codemirror/state";
+import { type EditorState, type Range, StateEffect } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { isDrawn } from "./table.ts";
@@ -15,13 +15,38 @@ export function setPictureBase(base: string) {
   pictureBase = base;
 }
 
+/** Whether a picture is named by a whole address (`https://…`, `data:…`) and not by a path. */
+function isAddress(src: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//");
+}
+
 function pictureAddress(src: string): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("//")) return src;
+  if (isAddress(src)) return src;
   if (!pictureBase) return src;
   // A path from the top of the disk keeps only the base's scheme and host.
   if (src.startsWith("/")) return pictureBase.replace(/^([a-z]+:\/\/[^/]*).*$/, "$1") + src;
   return pictureBase + src.replace(/^\.\//, "");
 }
+
+/** In a browser the page cannot read the folder the file is in until the person chooses it, so pictures named
+    with a path come from here: `find` gives the address of one, `ask` has the person choose the folder. */
+export type Pictures = {
+  /** Whether a folder has been chosen. */
+  chosen: boolean;
+  find(path: string): Promise<string | undefined>;
+  ask(): void;
+};
+
+let pictures: Pictures | undefined;
+/** Counts the folders given, so a picture drawn from the last one is drawn again from this one. */
+let picturesGiven = 0;
+export function setPictures(next: Pictures | undefined) {
+  pictures = next;
+  picturesGiven += 1;
+}
+
+/** Sent to the editor after `setPictures`, to have the pictures in view drawn again. */
+export const redrawPictures = StateEffect.define<null>();
 
 class Bullet extends WidgetType {
   eq() {
@@ -88,14 +113,40 @@ class Picture extends WidgetType {
   ) {
     super();
   }
+  /** The folder the picture was looked for in: a picture is looked for again once another is chosen. */
+  readonly given = picturesGiven;
   eq(other: Picture) {
-    return other.src === this.src && other.alt === this.alt && other.width === this.width && other.height === this.height;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.height === this.height &&
+      other.given === this.given
+    );
   }
   toDOM(view: EditorView) {
+    const from = pictures;
+    if (!from || isAddress(this.src)) return this.drawn(view, pictureAddress(this.src));
+    // In a browser, a picture named with a path: its place is kept, and filled once it is known whether the
+    // folder that was chosen has it.
+    const path = this.src;
+    const slot = document.createElement("span");
+    slot.className = "doc-picture-slot";
+    if (!from.chosen) {
+      slot.append(this.waiting(view, from, path, false));
+    } else {
+      void from.find(path).then((address) => {
+        slot.replaceChildren(address ? this.drawn(view, address) : this.waiting(view, from, path, true));
+        view.requestMeasure();
+      });
+    }
+    return slot;
+  }
+  drawn(view: EditorView, address: string): HTMLElement {
     const el = document.createElement("img");
     el.className = "doc-picture";
     el.alt = this.alt;
-    el.src = pictureAddress(this.src);
+    el.src = address;
     // With a width, the height follows from the picture's shape, so it is never squeezed out of shape.
     if (this.width) el.style.width = this.width;
     else if (this.height) el.style.height = this.height;
@@ -106,6 +157,28 @@ class Picture extends WidgetType {
       view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
       view.focus();
     });
+    return el;
+  }
+  /** What stands in for a picture the page cannot read yet: its path, and a button to choose the folder. */
+  waiting(view: EditorView, from: Pictures, path: string, missing: boolean): HTMLElement {
+    const el = document.createElement("span");
+    el.className = "doc-picture-wait";
+    const words = document.createElement("span");
+    words.textContent = missing ? `${path} is not in that folder` : path;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "t-btn small";
+    button.textContent = missing ? "Choose another folder…" : "Show pictures…";
+    button.title = "Choose the folder this file is in, so doc can read its pictures";
+    el.append(words, button);
+    // A press on the button asks for the folder; one beside it puts the cursor here, as on a picture.
+    el.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      if (event.target === button) return;
+      view.dispatch({ selection: { anchor: view.posAtDOM(el) } });
+      view.focus();
+    });
+    button.addEventListener("click", () => from.ask());
     return el;
   }
   ignoreEvent() {
@@ -433,6 +506,7 @@ export const livePreview = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.selectionSet ||
         update.focusChanged ||
+        update.transactions.some((tr) => tr.effects.some((effect) => effect.is(redrawPictures))) ||
         syntaxTree(update.startState) !== syntaxTree(update.state)
       ) {
         this.decorations = build(update.view.state, update.view.visibleRanges, update.view.hasFocus);

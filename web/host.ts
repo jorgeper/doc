@@ -1,5 +1,5 @@
-/* The line to the Mac app around the page. In the app, messages go to its Swift side; in a browser (while
-   working on the page with `bun run dev`) there is no app, and `inApp` is false. */
+/* The line to what is around the page. In the Mac app, messages go to its Swift side. In a browser there is
+   no app and `inApp` is false: browser.ts does the app's part, and hears the same messages through `listen`. */
 
 export type Settings = {
   theme: "system" | "light" | "dark";
@@ -41,8 +41,19 @@ const handler =
 
 export const inApp = handler !== undefined;
 
+/** Who hears the messages in a browser, and the ones sent before anyone was listening. */
+let listener: ((message: Message) => void) | undefined;
+let unheard: Message[] = [];
+
+export function listen(run: (message: Message) => void) {
+  listener = run;
+  for (const message of unheard.splice(0)) run(message);
+}
+
 export function post(message: Message) {
-  handler?.postMessage(message);
+  if (handler) handler.postMessage(message);
+  else if (listener) listener(message);
+  else unheard.push(message);
 }
 
 /** Follows a link: the app opens it in the browser; a browser opens it in another tab. */
