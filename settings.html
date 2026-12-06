@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings</title>
+    
+    
+  <link rel="stylesheet" href="./chunk-6n8afqjp.css"><script type="module" src="./chunk-r8dr59pg.js"></script></head>
+  <body>
+    <main class="settings">
+      <section class="t-group">
+        <h2 class="t-group-title">Appearance</h2>
+        <div class="t-group-body">
+          <div class="t-row">
+            <span class="t-row-main">Theme</span>
+            <div class="t-seg small" role="group" aria-label="Theme" data-key="theme">
+              <button type="button" data-value="system">System</button>
+              <button type="button" data-value="light">Light</button>
+              <button type="button" data-value="dark">Dark</button>
+            </div>
+          </div>
+          <div class="t-row">
+            <span class="t-row-main">Text size</span>
+            <div class="t-seg small" role="group" aria-label="Text size" data-key="textSize">
+              <button type="button" data-value="small">Small</button>
+              <button type="button" data-value="medium">Medium</button>
+              <button type="button" data-value="large">Large</button>
+            </div>
+          </div>
+          <div class="t-row">
+            <span class="t-row-main">Line width</span>
+            <div class="t-seg small" role="group" aria-label="Line width" data-key="lineWidth">
+              <button type="button" data-value="narrow">Narrow</button>
+              <button type="button" data-value="medium">Medium</button>
+              <button type="button" data-value="wide">Wide</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="t-group">
+        <h2 class="t-group-title">Editing</h2>
+        <div class="t-group-body">
+          <label class="t-row" id="autosave">
+            <span class="t-row-main">
+              <span>Save automatically</span>
+              <span class="t-row-sub">A moment after you stop typing</span>
+            </span>
+            <input class="t-switch" type="checkbox" role="switch" data-key="autosave" />
+          </label>
+          <label class="t-row">
+            <span class="t-row-main">Check spelling</span>
+            <input class="t-switch" type="checkbox" role="switch" data-key="spelling" />
+          </label>
+          <label class="t-row">
+            <span class="t-row-main">
+              <span>Show word count</span>
+              <span class="t-row-sub">In the corner of the window</span>
+            </span>
+            <input class="t-switch" type="checkbox" role="switch" data-key="wordCount" />
+          </label>
+        </div>
+      </section>
+
+      <section class="t-group" id="files">
+        <h2 class="t-group-title">Files</h2>
+        <div class="t-group-body">
+          <div class="t-row">
+            <span class="t-row-main">
+              <span>Open markdown files with doc</span>
+              <span class="t-row-sub">Double-clicking a .md file opens it here</span>
+            </span>
+            <button class="t-btn small" type="button" id="default">Make default</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
