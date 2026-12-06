@@ -20,4 +20,4 @@ They read this table. `spacemonkey-setup` wrote it; change a row by hand when it
 | Channels | alpha, beta, stable |
 | Version is kept in | the tag, `package.json` and `mac/Info.plist` (`CFBundleShortVersionString`); the two files hold the number without the channel (`0.1.0` for `v0.1.0-alpha.5`) |
 | Release | push the tag; the `build` workflow makes the GitHub release with `doc.dmg` and `SHA256SUMS.txt`, marked as a pre-release when the tag has a hyphen |
-| Deploy | none |
+| Deploy | The web version only, to <https://jorgeper.github.io/doc/> (the Mac app is not deployed: it is the release's `doc.dmg`). Newest tag: `scripts/deploy-web.sh`. A tag: `scripts/deploy-web.sh v0.2.0`. List: `scripts/deploy-web.sh --list`. Roll back: `scripts/deploy-web.sh --rollback` (nothing is lost: the pages keep no data). Work in progress, only when asked for in those words: `scripts/deploy-web.sh --here`, run in its worktree. |

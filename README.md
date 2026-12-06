@@ -10,7 +10,7 @@ nothing to install.
 
 ## Use it in a browser
 
-Open <https://jorgeper.github.io/doc/>. It is the editor of the latest release, and your files stay on your
+Open <https://jorgeper.github.io/doc/>. Your files stay on your
 computer: the page reads and writes them there and sends them nowhere.
 
 - **Chrome and Edge** save back to the file you opened, notice when another app changes it, and can save
@@ -73,7 +73,20 @@ bun run preview     # serves dist/web/ as built
 ```
 
 In a browser there is no app around the page, so the page does the app's part itself (`web/browser.ts`):
-that is the web version. The `pages` workflow publishes `dist/web/` to GitHub Pages for every release tag.
+that is the web version.
+
+### Deploy the web version
+
+`scripts/deploy-web.sh` builds the pages and puts them on the `gh-pages` branch, which GitHub Pages serves at
+<https://jorgeper.github.io/doc/>. Nothing deploys by itself: the site changes when this is run.
+
+```sh
+scripts/deploy-web.sh             # the newest tag
+scripts/deploy-web.sh v0.2.0      # that tag
+scripts/deploy-web.sh --list      # what is deployed, and the deploys before it
+scripts/deploy-web.sh --rollback  # the pages of the deploy before this one
+scripts/deploy-web.sh --here      # this checkout as it is: work in progress
+```
 
 ## What is where
 
@@ -89,6 +102,7 @@ that is the web version. The `pages` workflow publishes `dist/web/` to GitHub Pa
 | `web/settings.*` | The settings window's page. |
 | `mac/Sources/` | The app: the window, the menus, opening and saving, the settings window. |
 | `mac/build.sh` | Builds `build/doc.app`. |
+| `scripts/deploy-web.sh` | Deploys the web version to GitHub Pages. |
 | `art/` | Icon drafts. `web/icon.svg` and `mac/icon.png` are the one in use. |
 
 ## Not there yet
