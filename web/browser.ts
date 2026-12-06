@@ -31,6 +31,27 @@ const writes = typeof pickers.showOpenFilePicker === "function" && typeof picker
 const kinds = [{ description: "Markdown", accept: { "text/markdown": [".md", ".markdown"], "text/plain": [".txt"] } }];
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** An iPhone or iPad, whose Safari asks for a file through the Files app. An iPad's Safari says it is a Mac,
+    but a Mac has no touch screen. */
+const ios = /iPhone|iPad|iPod/.test(navigator.platform) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/** Asks for files with the browser's own file input, for a browser without the newer pickers. The input is put
+    in the page while it is open: Safari on an iPhone drops the chosen file of an input that is not. */
+function pickWith(setup: (input: HTMLInputElement) => void, chosen: (files: FileList) => void) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.hidden = true;
+  setup(input);
+  const done = () => input.remove();
+  input.addEventListener("change", () => {
+    done();
+    if (input.files && input.files.length > 0) chosen(input.files);
+  });
+  input.addEventListener("cancel", done);
+  document.body.append(input);
+  input.click();
+}
+
 /** A shortcut as this computer writes it: ⇧⌘S on a Mac, Ctrl+Shift+S elsewhere. */
 function keys(letter: string, shift = false): string {
   return mac ? `${shift ? "⇧" : ""}⌘${letter}` : `Ctrl+${shift ? "Shift+" : ""}${letter}`;
@@ -122,14 +143,22 @@ async function chooseFile() {
     }
     return;
   }
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".md,.markdown,.txt,text/markdown,text/plain";
-  input.addEventListener("change", () => {
-    const read = input.files?.[0];
-    if (read) void open(read);
-  });
-  input.click();
+  pickWith(
+    (input) => {
+      // The Files app on an iPhone does not know markdown by these names and greys out every .md file, so
+      // there the kind of file is checked once it is chosen.
+      if (!ios) input.accept = ".md,.markdown,.txt,text/markdown,text/plain";
+    },
+    (files) => {
+      const read = files[0];
+      if (!read) return;
+      if (ios && !/\.(md|markdown|txt)$/i.test(read.name)) {
+        toast(`doc opens markdown and text files, and ${read.name} is neither.`, { tone: "bad", ms: 6000 });
+        return;
+      }
+      void open(read);
+    },
+  );
 }
 
 async function newFile() {
@@ -539,21 +568,22 @@ async function chooseFolder() {
     }
     return;
   }
-  const input = document.createElement("input");
-  input.type = "file";
-  input.webkitdirectory = true;
-  input.addEventListener("change", () => {
-    const files = new Map<string, File>();
-    const listing: Listed[] = [];
-    for (const each of input.files ?? []) {
-      // A file's path starts with the name of the folder that was chosen.
-      const path = each.webkitRelativePath.split("/").slice(1);
-      files.set(path.join("/"), each);
-      listing.push({ path, size: each.size, lastModified: each.lastModified });
-    }
-    if (listing.length > 0) showFolder({ files, listing, base: baseOf(listing, file?.read) ?? [] });
-  });
-  input.click();
+  pickWith(
+    (input) => {
+      input.webkitdirectory = true;
+    },
+    (chosen) => {
+      const files = new Map<string, File>();
+      const listing: Listed[] = [];
+      for (const each of chosen) {
+        // A file's path starts with the name of the folder that was chosen.
+        const path = each.webkitRelativePath.split("/").slice(1);
+        files.set(path.join("/"), each);
+        listing.push({ path, size: each.size, lastModified: each.lastModified });
+      }
+      if (listing.length > 0) showFolder({ files, listing, base: baseOf(listing, file?.read) ?? [] });
+    },
+  );
 }
 
 /** Another file is open now. The folder is kept when that file is in it too, and let go otherwise. */

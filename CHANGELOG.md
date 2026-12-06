@@ -8,8 +8,9 @@ What changed for the people who use doc, newest first.
 
 - doc now works in a browser, with nothing to install: open a markdown file from your computer, edit it and
   save it. In Chrome and Edge it saves back to the file, tells you when another app changes it, and can save
-  automatically; in Safari and Firefox saving downloads a copy. Pictures kept beside the file show once you
-  choose the folder it is in. The menu and the settings are behind the button in the top corner.
+  automatically; in Safari and Firefox saving downloads a copy. On an iPhone or iPad, Open… lets you pick a
+  markdown file from the Files app. Pictures kept beside the file show once you choose the folder it is in.
+  The menu and the settings are behind the button in the top corner.
 
 ## 0.1.0-alpha.6 - 2026-12-05
 
