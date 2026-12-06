@@ -4,6 +4,8 @@ What changed for the people who use doc, newest first.
 
 ## Unreleased
 
+## 0.1.0-alpha.7 - 2026-12-06
+
 ### Added
 
 - doc now works in a browser, with nothing to install: open a markdown file from your computer, edit it and
