@@ -4,6 +4,11 @@ What changed for the people who use doc, newest first.
 
 ## Unreleased
 
+### Added
+
+- Download `standalone/doc.html` and double-click it to use the editor offline, with its settings, icons
+  and fonts included. No Bun, installation or local server is needed.
+
 ## 0.1.0-beta.1 - 2026-12-16
 
 ### Added

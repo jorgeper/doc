@@ -6,7 +6,7 @@
    downloading the file, and nothing is known of what happens to the one on disk. */
 
 import { applyTheme, askText, icon, type IconName, toast } from "tofu";
-import { listen, type Message, onSettingsKept, savedSettings } from "./host.ts";
+import { keepSettings, listen, type Message, onSettingsKept, savedSettings, type Settings } from "./host.ts";
 import type { Doc } from "./main.ts";
 import { baseOf, type Listed, pathIn } from "./pictures.ts";
 import sample from "./sample.md" with { type: "text" };
@@ -659,6 +659,13 @@ function makeMenu() {
 
 let settingsDialog: HTMLDialogElement | undefined;
 
+function applySettings(next: Settings) {
+  settings = next;
+  doc.apply(next);
+  applyTheme(next.theme);
+  if (edited) scheduleSave();
+}
+
 /** The settings: the same page the Mac app shows in a window of its own, here in a dialog over the editor. */
 function showSettings() {
   if (settingsDialog) return;
@@ -677,11 +684,17 @@ function showSettings() {
   head.append(title, close);
   const frame = document.createElement("iframe");
   frame.title = "Settings";
-  frame.src = "./settings.html";
+  const embedded = (window as Window & { docSettingsPage?: string }).docSettingsPage;
+  if (embedded) {
+    frame.srcdoc = embedded.replace(
+      "<head>",
+      `<head><script>window.docSettings=${JSON.stringify(settings).replaceAll("<", "\\u003c")};</script>`,
+    );
+  } else frame.src = "./settings.html";
   // The dialog is as tall as the page in it, up to what the window has room for.
   frame.addEventListener("load", () => {
     // `bun run dev` serves the page without the ending of its name.
-    if (!frame.contentDocument?.querySelector(".settings") && frame.getAttribute("src") !== "./settings") {
+    if (!embedded && !frame.contentDocument?.querySelector(".settings") && frame.getAttribute("src") !== "./settings") {
       frame.src = "./settings";
       return;
     }
@@ -731,12 +744,7 @@ export function start(page: Doc) {
   document.documentElement.classList.add("web");
   // Tofu keeps the browser's own colour (the tab strip, a phone's status bar) the same as the page's.
   applyTheme(settings.theme);
-  onSettingsKept((next) => {
-    settings = next;
-    doc.apply(next);
-    applyTheme(next.theme);
-    if (edited) scheduleSave();
-  });
+  onSettingsKept(applySettings);
 
   makeMenu();
   showFolder(undefined);
@@ -769,8 +777,15 @@ export function start(page: Doc) {
   );
 
   // Escape in the settings is pressed inside their own page, which passes it on.
-  window.addEventListener("message", (event) => {
-    if (event.origin === location.origin && event.data === "doc-close-settings") settingsDialog?.close();
+  window.addEventListener("message", (event: MessageEvent<string | { type: "doc-settings"; settings: Settings }>) => {
+    const frame = settingsDialog?.querySelector("iframe");
+    const origin = location.protocol === "file:" ? "null" : location.origin;
+    if (!frame || event.source !== frame.contentWindow || event.origin !== origin) return;
+    if (event.data === "doc-close-settings") settingsDialog?.close();
+    if (typeof event.data === "object" && event.data?.type === "doc-settings") {
+      keepSettings(event.data.settings);
+      applySettings(event.data.settings);
+    }
   });
 
   // Leaving the page with changes that are not saved: the browser asks, in its own words.

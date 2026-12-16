@@ -74,6 +74,17 @@ The pages use the CSS `light-dark()` function, which needs Safari 17.5 or later 
 
 ## Work on the editor (anywhere)
 
+### Standalone: no installation or server
+
+Download [`standalone/doc.html`](standalone/doc.html) using GitHub's **Download raw file** button, then
+double-click it. The editor, settings, icons and fonts are all in that one file. It works offline, with no
+Bun, Node.js or local server. It can also be uploaded to a static website as-is.
+
+Opening and saving still follow the browser's file permissions: browsers without direct file access
+download a copy when you save. Pictures beside a markdown file still require choosing its folder.
+
+### Source: develop and build with Bun
+
 The editor is a web page, so most work on it needs no Mac:
 
 ```sh
@@ -81,13 +92,19 @@ bun install
 bun run dev         # the web version in a browser; add ?sample to the address for a file to try
 bun test            # what the live preview hides and shows
 bun test ./tests/table-view.browser.ts   # exercise the table editor in an installed copy of Chrome
+bun test ./tests/standalone.browser.ts   # check the standalone file offline in Chrome
 bun run typecheck
 bun run build       # the pages as plain files in dist/web/, which the app carries
+bun run build:standalone  # rebuild standalone/doc.html from the same source
 bun run preview     # serves dist/web/ as built
 ```
 
 In a browser there is no app around the page, so the page does the app's part itself (`web/browser.ts`):
 that is the web version.
+
+After changing the editor, run `bun run build:standalone` and commit `standalone/doc.html` too, so the
+downloadable copy stays in sync. The build workflow also includes a fresh `doc.html` in its artifacts
+and tagged releases.
 
 ### Deploy the web version
 
@@ -119,6 +136,8 @@ scripts/deploy-web.sh --here      # this checkout as it is: work in progress
 | `mac/Sources/` | The app: the window, the menus, opening and saving, the settings window. |
 | `mac/build.sh` | Builds `build/doc.app`. |
 | `scripts/deploy-web.sh` | Deploys the web version to GitHub Pages. |
+| `scripts/build-standalone.ts` | Bundles the same editor into one offline HTML file. |
+| `standalone/doc.html` | Ready-to-open editor; no installation or server needed. |
 | `art/` | Icon drafts. `web/icon.svg` and `mac/icon.png` are the one in use. |
 
 ## Not there yet
