@@ -23,7 +23,12 @@ function set(key: keyof Settings, value: string | boolean) {
   (settings as Record<string, string | boolean>)[key] = value;
   draw();
   if (inApp) post({ type: "set", key, value });
-  else keepSettings(settings);
+  else {
+    keepSettings(settings);
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "doc-settings", settings }, location.origin === "null" ? "*" : location.origin);
+    }
+  }
 }
 
 for (const seg of document.querySelectorAll<HTMLElement>(".t-seg[data-key]")) {
@@ -46,7 +51,9 @@ if (!inApp) {
   if (!("showSaveFilePicker" in window)) document.querySelector<HTMLElement>("#autosave")!.hidden = true;
   // Escape closes the dialog the page is in, which cannot see a key pressed here.
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && window.parent !== window) window.parent.postMessage("doc-close-settings", location.origin);
+    if (event.key === "Escape" && window.parent !== window) {
+      window.parent.postMessage("doc-close-settings", location.origin === "null" ? "*" : location.origin);
+    }
   });
 }
 

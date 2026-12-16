@@ -24,6 +24,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
+      - run: bun run build:standalone
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doc-standalone
+          path: standalone/doc.html
       - run: mac/dmg.sh
       # Opens a file in the app that was just built and checks it is still running a few seconds later, with
       # a picture of the screen kept with the run.
@@ -57,12 +62,15 @@ jobs:
             build/table.png
           if-no-files-found: ignore
       - name: Checksum
-        run: cd build && shasum -a 256 doc.dmg > SHA256SUMS.txt
+        run: |
+          cp standalone/doc.html build/doc.html
+          cd build && shasum -a 256 doc.dmg doc.html > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: doc-dmg
           path: |
             build/doc.dmg
+            build/doc.html
             build/SHA256SUMS.txt
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -71,4 +79,4 @@ jobs:
         # A tag with a hyphen in it (v0.1.0-alpha.1) is marked as a pre-release.
         run: |
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$GITHUB_REF_NAME" build/doc.dmg build/SHA256SUMS.txt --title "doc ${GITHUB_REF_NAME#v}" --generate-notes $pre
+          gh release create "$GITHUB_REF_NAME" build/doc.dmg build/doc.html build/SHA256SUMS.txt --title "doc ${GITHUB_REF_NAME#v}" --generate-notes $pre
