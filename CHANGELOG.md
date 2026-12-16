@@ -4,6 +4,8 @@ What changed for the people who use doc, newest first.
 
 ## Unreleased
 
+## 0.1.0-beta.1 - 2026-12-16
+
 ### Added
 
 - Click a table cell to edit it in place while the table stays rendered. Floating buttons add or remove
