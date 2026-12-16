@@ -3,6 +3,31 @@
 
 import type { Cell, Mark } from "./table.ts";
 
+/** Translate a selection between a rendered cell and its Markdown. Keep the ends of a selected
+    label inside its brackets, and put a caret in a hidden destination at the end of the label. */
+export function sourceOffset(cell: Cell, pos: number, end = false) {
+  // A cell can still show trailing spaces that aren't part of its Markdown value.
+  if (pos >= cell.value.length) {
+    pos = cell.value.length;
+    end = true;
+  }
+  let offset = pos;
+  for (const mark of cell.marks) {
+    if (mark.from < pos || (!end && mark.from === pos)) offset += mark.open.length;
+    if (mark.to < pos || (!end && mark.to === pos)) offset += mark.close.length;
+  }
+  return offset;
+}
+
+export function visibleOffset(cell: Cell, offset: number) {
+  const hidden = cell.marks.flatMap((m) => [{ at: m.from, size: m.open.length }, { at: m.to, size: m.close.length }]);
+  for (const part of hidden.sort((a, b) => a.at - b.at)) {
+    if (part.at > offset) break;
+    offset = Math.max(part.at, offset - part.size);
+  }
+  return Math.min(cell.value.length, Math.max(0, offset));
+}
+
 /** Put the outer marks on first and close them last. Keep spaces outside emphasis markers. */
 function markdown(value: string, marks: Mark[]): string {
   const open = new Map<number, string>();

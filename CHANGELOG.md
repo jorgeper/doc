@@ -7,7 +7,7 @@ What changed for the people who use doc, newest first.
 ### Added
 
 - Click a table cell to edit it in place while the table stays rendered. Floating buttons add or remove
-  rows and columns. Tab and Return move between cells.
+  rows and columns. Tab and Return move between cells. Turn on **Raw** to see and edit the table's markdown.
 
 ## 0.1.0-alpha.7 - 2026-12-06
 

@@ -8,9 +8,9 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import { follow } from "./host.ts";
 import type { Cell, Piece, Table } from "./table.ts";
 import { type Action, changeTable, columns, type Target } from "./table-edit.ts";
-import { editWords, formatWords } from "./table-inline.ts";
+import { editWords, formatWords, sourceOffset } from "./table-inline.ts";
 
-export const selectCell = StateEffect.define<Target | null>();
+export const selectCell = StateEffect.define<ActiveCell | null | "source">();
 export const moveCell = StateEffect.define<{ before: Target; after: Target }>();
 export type ActiveCell = Target & { match?: { from: number; to: number; pending: boolean } };
 
@@ -84,6 +84,20 @@ function div(name: string) {
   return el;
 }
 
+export function rawSwitch(checked: boolean, toggle: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "doc-table-switch";
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-label", "Raw Markdown");
+  button.setAttribute("aria-checked", String(checked));
+  button.title = checked ? "Show rendered table" : "Show raw Markdown for this table";
+  button.textContent = "Raw";
+  button.onmousedown = (event) => event.preventDefault();
+  button.onclick = toggle;
+  return button;
+}
+
 function bar(axis: "row" | "column", buttons: [Action, string, string][]) {
   const group = div("bar");
   group.classList.add("doc-table-" + axis);
@@ -108,6 +122,7 @@ class RenderedTable {
   private readonly scroll = div("scroll");
   private readonly grid = document.createElement("table");
   private readonly top = div("top");
+  private readonly toggle = rawSwitch(false, () => this.showSource());
   private readonly horizontal = bar("column", [
     ["left", "Left", "Insert column to the left"],
     ["column", "Column", "Remove column"],
@@ -137,7 +152,7 @@ class RenderedTable {
   };
 
   constructor(private readonly view: EditorView) {
-    this.top.append(this.horizontal);
+    this.top.append(this.toggle, this.horizontal);
     this.scroll.append(this.grid);
     this.root.append(this.top, this.scroll, this.vertical);
     this.scroll.onscroll = () => { if (this.at && !this.at.match?.pending) this.place(); };
@@ -173,7 +188,7 @@ class RenderedTable {
       if (this.root.contains(event.relatedTarget as Node | null)) return;
       // Give a click in another table or in the surrounding text time to set its own selection.
       setTimeout(() => {
-        if (this.at && !this.at.match && this.root.isConnected && !this.root.contains(document.activeElement)) {
+        if (this.at && !this.at.match?.pending && this.root.isConnected && !this.root.contains(document.activeElement)) {
           view.dispatch({ effects: selectCell.of(null) });
         }
       });
@@ -224,6 +239,28 @@ class RenderedTable {
   private cell() {
     const { row, col } = this.at!;
     return (row ? this.table.rows[row - 1]! : this.table.head)[col];
+  }
+
+  private showSource() {
+    if (!this.at) return;
+    const { from, row } = this.at;
+    const doc = this.view.state.doc;
+    const line = doc.line(doc.lineAt(from).number + (row ? row + 1 : 0));
+    const cell = this.cell();
+    let anchor = line.to, head = line.to;
+    if (cell) {
+      const range = selection(this.field(this.at)) ?? { from: 0, to: 0 };
+      const start = line.from + cell.offset;
+      anchor = start + sourceOffset(cell, range.from);
+      head = range.from === range.to ? anchor : start + sourceOffset(cell, range.to, true);
+    }
+    this.view.dispatch({
+      selection: { anchor, head },
+      effects: selectCell.of("source"),
+      annotations: isolateHistory.of("full"),
+      scrollIntoView: true,
+    });
+    this.view.focus();
   }
 
   private input(field: HTMLTableCellElement) {
@@ -304,9 +341,9 @@ class RenderedTable {
       this.place();
       if (document.activeElement !== selected) {
         selected.focus({ preventScroll: true });
-        if (at.match) select(selected, at.match.from, at.match.to);
-        else select(selected, !old && !at.row && !at.col ? 0 : selected.textContent!.length);
+        if (!at.match) select(selected, !old && !at.row && !at.col ? 0 : selected.textContent!.length);
       }
+      if (at.match) select(selected, at.match.from, at.match.to);
     });
   }
 
@@ -411,7 +448,8 @@ class RenderedTable {
     const table = this.grid.getBoundingClientRect();
     const half = this.horizontal.offsetWidth / 2;
     const center = cell.left + cell.width / 2 - box.left;
-    this.horizontal.style.left = Math.max(half, Math.min(box.width - half, center)) + "px";
+    const left = this.toggle.offsetWidth + 6 + half;
+    this.horizontal.style.left = Math.max(left, Math.min(box.width - half, center)) + "px";
     const edge = Math.min(this.scroll.getBoundingClientRect().right, table.right);
     this.vertical.classList.toggle("compact", edge + 92 > this.view.scrollDOM.clientWidth);
     this.vertical.style.left = edge - box.left + 6 + "px";

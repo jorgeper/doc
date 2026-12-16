@@ -16,6 +16,8 @@ keeps its address. The file on disk is still ordinary markdown.
 - The bar above the table adds a column on either side of the selected cell or removes its column.
 - The bar beside the table adds a row above or below the cell or removes its row. Hover over a button to
   see what will change. The header and the last column always stay.
+- Turn on **Raw** above the table to see and edit its markdown exactly as written. Switch it off or
+  press Escape to return to the rendered cell. Clicking outside the table also returns it to normal.
 - Tab moves across, and Return moves down. Hold Shift to go back. Moving past the last cell with Tab or
   past the last row with Return adds a row. Press Escape or click outside to finish.
 

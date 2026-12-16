@@ -29,6 +29,18 @@ test("the same rendered table handles text, keyboard navigation and structural e
     expect(await link.boundingBox()).toEqual(before);
     expect(await text()).toBe(sample);
     expect(await field.textContent()).toBe("A lake walk");
+    const raw = page.getByRole("switch", { name: "Raw Markdown" });
+    expect(await raw.isChecked()).toBe(false);
+    await raw.click();
+    await page.locator(".doc-table-switch[aria-checked=true]").waitFor();
+    expect(await raw.isChecked()).toBe(true);
+    expect(await page.locator(".cm-line.doc-table").allTextContents()).toEqual(sample.split("\n").slice(2, 6));
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("lake");
+    expect(await text()).toBe(sample);
+    await raw.click();
+    expect(await field.textContent()).toBe("A lake walk");
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("lake");
+    expect(await text()).toBe(sample);
     await page.keyboard.type("forest lake");
     expect(await link.textContent()).toBe("forest lake");
     expect(await text()).toBe(sample.replace("[lake]", "[forest lake]"));
@@ -75,6 +87,39 @@ test("the same rendered table handles text, keyboard navigation and structural e
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("ridge");
     await page.keyboard.type("pass");
     expect(await text()).toBe(revised.replace("High ridge", "High pass"));
+
+    // Toggle an individual table. Source and cell edits share undo, even across a view change.
+    const two = sample + "\n\n" + sample;
+    await page.evaluate((s) => (window as unknown as { doc: Doc }).doc.open(s), two);
+    await page.locator("table strong").last().dblclick();
+    await raw.click();
+    await page.locator(".doc-table-switch[aria-checked=true]").waitFor();
+    expect(await page.locator("table").count()).toBe(1);
+    await page.keyboard.type("Hill");
+    const hill = sample + "\n\n" + sample.replace("Ridge", "Hill");
+    expect(await text()).toBe(hill);
+    await key("Escape");
+    expect(await page.locator("table").count()).toBe(2);
+    expect(await field.locator("strong").textContent()).toBe("Hill");
+    await key("ControlOrMeta+z");
+    expect(await text()).toBe(two);
+    expect(await field.locator("strong").textContent()).toBe("Ridge");
+    await key("ControlOrMeta+Shift+z");
+    expect(await text()).toBe(hill);
+    expect(await raw.isChecked()).toBe(false);
+
+    // Spaces still on screen in an empty cell mustn't move the raw caret past the end of the file.
+    const empty = "| a | b |\n|---|---|\n| x |  |";
+    await page.evaluate((s) => (window as unknown as { doc: Doc }).doc.open(s), empty);
+    await page.locator("td").last().click();
+    await page.keyboard.type("       ");
+    await raw.click();
+    await page.locator(".doc-table-switch[aria-checked=true]").waitFor();
+    expect(await text()).toBe(empty);
+    await page.keyboard.type("y");
+    expect(await text()).toBe(empty.replace("|  |", "| y |"));
+    await raw.click();
+    expect(await field.textContent()).toBe("y");
     expect(errors).toEqual([]);
   } finally {
     await server.stop(true);

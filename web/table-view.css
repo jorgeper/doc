@@ -1,7 +1,6 @@
 /* The same table, spacing and type while reading and editing. Leave room for the floating buttons
    even when the table follows a heading directly or starts the file. */
 #page .doc-table-view {
-  --border: color-mix(in srgb, var(--t-link) 24%, var(--t-bg));
   container-type: inline-size;
   position: relative;
   padding: 6px 0 var(--t-1);
@@ -14,6 +13,18 @@
 
 #page .cm-line:not(:has(> br:only-child)) + .doc-table-view {
   padding-top: 36px;
+}
+
+#page .cm-line.doc-table-source {
+  padding-top: 16px;
+}
+
+#page .cm-line.doc-table-source:first-child {
+  padding-top: 22px;
+}
+
+#page .cm-line:not(:has(> br:only-child)) + .doc-table-source {
+  padding-top: 46px;
 }
 
 /* On a small screen a wide table scrolls horizontally while the controls stay in reach. */
@@ -96,7 +107,9 @@
   z-index: 2;
 }
 
-.doc-table-bar {
+.doc-table-bar,
+.doc-table-switch {
+  --border: color-mix(in srgb, var(--t-link) 24%, var(--t-bg));
   display: flex;
   position: absolute;
   z-index: 1;
@@ -107,6 +120,44 @@
   background: var(--t-elevated);
   box-shadow: var(--t-shadow);
   user-select: none;
+}
+
+.doc-table-top .doc-table-switch {
+  bottom: 0;
+}
+
+.doc-table-switch {
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding-inline: var(--t-2);
+  color: var(--t-text);
+  cursor: pointer;
+  font: 650 var(--t-text-sm)/1 var(--t-font);
+}
+
+.doc-table-switch::after {
+  content: "";
+  width: 22px;
+  height: 13px;
+  border-radius: var(--t-r-pill);
+  background: radial-gradient(circle at 6.5px center, var(--t-elevated) 4px, transparent 5px) var(--t-muted);
+}
+
+.doc-table-switch[aria-checked=true]::after {
+  background-color: var(--t-link);
+  transform: scaleX(-1);
+}
+
+.doc-table-switch:is(:hover, :focus-visible) {
+  border-color: var(--t-link);
+  color: var(--t-link);
+}
+
+@container (width < 300px) {
+  .doc-table-column button[data-action] {
+    padding-inline: var(--t-1);
+  }
 }
 
 .doc-table-column {

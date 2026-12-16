@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { expect, test } from "bun:test";
 import { readTable } from "../web/table.ts";
 import { changeTable } from "../web/table-edit.ts";
-import { editWords, formatWords } from "../web/table-inline.ts";
+import { editWords, formatWords, sourceOffset, visibleOffset } from "../web/table-inline.ts";
 
 function read(text: string) {
   const state = EditorState.create({ doc: "| Walk | Day |\n|---|---|\n| " + text + " | Sun |", extensions: [markdownLanguage] });
@@ -28,6 +28,17 @@ test("the caret counts visible words, skipping punctuation, link destinations an
   expect(editWords(cell, cell.value)).toBe(raw);
   expect(replace(raw, "Try West ridge or lake")).toBe(raw.replace("East", "West"));
   expect(replace(raw, "Try East ridge or forest")).toBe(raw.replace("lake", "forest"));
+});
+
+test("Raw maps selections through nested formatting, hidden destinations and escaped pipes", () => {
+  const { cell } = read("A [**lake**](map.md) by `a\\|b` or c\\|d");
+  expect(cell.value).toBe("A lake by a|b or c|d");
+  expect(cell.text.slice(sourceOffset(cell, 2, false), sourceOffset(cell, 6, true))).toBe("lake");
+  expect(visibleOffset(cell, cell.text.indexOf("map.md"))).toBe(6);
+  expect(sourceOffset(cell, cell.value.indexOf("b or"), false)).toBe(cell.text.indexOf("b`"));
+  for (let i = 0; i <= cell.value.length; i++) {
+    expect(visibleOffset(cell, sourceOffset(cell, i, false))).toBe(i);
+  }
 });
 
 test("typing over a formatted label keeps the whole replacement inside the original marks", () => {

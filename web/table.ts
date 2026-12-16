@@ -5,10 +5,11 @@ import { invertedEffects, isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { searchPanelOpen } from "@codemirror/search";
 import { type EditorState, type Extension, type Range, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, keymap } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { columns, type Target } from "./table-edit.ts";
-import { type ActiveCell, moveCell, selectCell, TableView } from "./table-view.ts";
+import { visibleOffset } from "./table-inline.ts";
+import { type ActiveCell, moveCell, rawSwitch, selectCell, TableView } from "./table-view.ts";
 
 /** A piece of a cell: plain words, or words inside bold, italic, code, strikethrough or a link. */
 export type Piece = string | { tag: "code" | "em" | "strong" | "s" | "a"; href?: string; kids: Piece[] };
@@ -31,7 +32,16 @@ function pieces(state: EditorState, node: SyntaxNode, from: number, to: number, 
   const words = (a: number, b: number) => {
     if (b <= a) return;
     const text = state.sliceDoc(a, b);
-    const shown = node.name === "InlineCode" ? text.replaceAll("\\|", "|") : text;
+    let shown = text;
+    if (node.name === "InlineCode") {
+      // Inside code Lezer leaves the backslash before a pipe in the text.
+      let skipped = 0;
+      shown = text.replaceAll("\\|", (_, offset: number) => {
+        const pos = cell.value.length + offset - skipped++;
+        cell.marks.push({ from: pos, to: pos + 1, tag: "escape", open: "\\", close: "" });
+        return "|";
+      });
+    }
     out.push(shown);
     cell.value += shown;
   };
@@ -123,7 +133,7 @@ const setFocused = StateEffect.define<boolean>();
 
 /** Keep a table visible when opening a file, even on line one. Leave the source alone while typing a
     new Markdown table or selecting a range of the underlying document. */
-type Mode = "read" | "source" | "find" | Target;
+type Mode = "read" | "source" | "find" | ActiveCell;
 
 /** Find works on the file. Translate a hit in visible words to a selection inside the rendered cell.
     A hit in a hidden destination or in the rule still needs the file's source. */
@@ -136,18 +146,17 @@ function matchCell(state: EditorState, from: number, table: Table): ActiveCell |
   const col = cells.findIndex((cell) => line.from + cell.offset <= hit.from && line.from + cell.offset + cell.text.length >= hit.to);
   const cell = cells[col];
   if (!cell) return null;
-  let offset = hit.from - line.from - cell.offset;
-  const hidden = cell.marks.flatMap((m) => [{ at: m.from, size: m.open.length }, { at: m.to, size: m.close.length }]);
-  for (const part of hidden.sort((a, b) => a.at - b.at)) {
-    if (part.at <= offset) offset -= part.size;
-  }
+  const offset = visibleOffset(cell, hit.from - line.from - cell.offset);
   const end = offset + hit.to - hit.from;
   if (offset < 0 || cell.value.slice(offset, end) !== state.sliceDoc(hit.from, hit.to)) return null;
   return { from, row: n ? n - 1 : 0, col, match: { from: offset, to: end, pending: searchPanelOpen(state) } };
 }
 
-function drawn(state: EditorState, mode: Mode, focused = true, previous?: DecorationSet): DecorationSet {
+type Display = { set: DecorationSet; source: SyntaxNode | null };
+
+function drawn(state: EditorState, mode: Mode, focused = true, previous?: DecorationSet): Display {
   const out: Range<Decoration>[] = [];
+  let source: SyntaxNode | null = null;
   const selection = state.selection.ranges;
   syntaxTree(state).iterate({
     enter: (ref) => {
@@ -155,8 +164,12 @@ function drawn(state: EditorState, mode: Mode, focused = true, previous?: Decora
       // Only a table that stands on its own lines is drawn; one inside a list or a quote stays as markdown.
       if (ref.name !== "Table") return false;
       const touched = selection.some((r) => r.from <= ref.to && r.to >= ref.from);
-      if (focused && mode === "source" && touched) return false;
       if (state.doc.lineAt(ref.from).from !== ref.from || state.doc.lineAt(ref.to).to !== ref.to) return false;
+      const inside = selection.length === 1 && state.selection.main.from >= ref.from && state.selection.main.to <= ref.to;
+      if (focused && mode === "source" && touched) {
+        if (inside) source = ref.node;
+        return false;
+      }
       // Moving the caret or changing an unrelated paragraph doesn't require parsing every cell again.
       const text = state.sliceDoc(ref.from, ref.to);
       let table: Table | null = null;
@@ -169,7 +182,10 @@ function drawn(state: EditorState, mode: Mode, focused = true, previous?: Decora
         let active: ActiveCell | null = typeof mode === "object" && mode.from === ref.from ? mode : null;
         if (mode === "find" && touched) {
           active = matchCell(state, ref.from, table);
-          if (!active && focused) return false;
+          if (!active && focused) {
+            if (inside) source = ref.node;
+            return false;
+          }
         }
         const widget = new TableView(table, text, active);
         out.push(Decoration.replace({ widget, block: true }).range(ref.from, ref.to));
@@ -177,30 +193,119 @@ function drawn(state: EditorState, mode: Mode, focused = true, previous?: Decora
       return false;
     },
   });
-  return Decoration.set(out);
+  return { set: Decoration.set(out), source };
 }
 
-const tables = StateField.define<{ focused: boolean; mode: Mode; set: DecorationSet }>({
-  create: (state) => ({ focused: true, mode: "read", set: drawn(state, "read") }),
+const sourceStart = Decoration.line({ class: "doc-table-source" });
+
+const tables = StateField.define<{ focused: boolean; mode: Mode } & Display>({
+  create: (state) => ({ focused: true, mode: "read", ...drawn(state, "read") }),
   update(value, tr) {
     let { focused, mode } = value;
     if (tr.docChanged || tr.selection) {
       const leaving = typeof mode === "object" && (tr.docChanged || tr.isUserEvent("select.pointer") && tr.newSelection.main.empty);
       mode = leaving ? "read" : "source";
       if (tr.isUserEvent("select.search") && tr.newSelection.ranges.length === 1) mode = "find";
+      // Undoing a source edit from a rendered cell should stay in the table, and vice versa.
+      if (typeof value.mode === "object" && (tr.isUserEvent("undo") || tr.isUserEvent("redo"))) {
+        const { from } = value.mode;
+        const node = syntaxTree(tr.state).topNode.getChildren("Table").find((node) => node.from === from);
+        if (node && from <= tr.newSelection.main.head && tr.newSelection.main.head <= node.to) {
+          mode = cellAtCursor(tr.state, node) ?? "read";
+        }
+      }
     }
     for (const effect of tr.effects) {
       if (effect.is(setFocused)) focused = effect.value;
-      if (effect.is(selectCell)) mode = effect.value ?? "read";
-      if (effect.is(moveCell)) mode = typeof value.mode === "object" ? effect.value.after : "read";
+      if (effect.is(selectCell)) {
+        mode = effect.value ?? "read";
+        if (mode === "source") focused = true;
+      }
+      if (effect.is(moveCell)) mode = typeof value.mode === "object" ? effect.value.after : value.source ? "source" : "read";
     }
     const closedFind = mode === "find" && searchPanelOpen(tr.startState) && !searchPanelOpen(tr.state);
     if (!closedFind && focused === value.focused && mode === value.mode && !tr.docChanged && !tr.selection &&
         syntaxTree(tr.startState) === syntaxTree(tr.state)) return value;
-    return { focused, mode, set: drawn(tr.state, mode, focused, value.set) };
+    return { focused, mode, ...drawn(tr.state, mode, focused, value.set) };
   },
-  provide: (field) => EditorView.decorations.from(field, (value) => value.set),
+  provide: (field) => [
+    EditorView.decorations.from(field, (value) => value.set),
+    EditorView.decorations.from(field, ({ source }) => source ? Decoration.set(sourceStart.range(source.from)) : Decoration.none),
+  ],
 });
+
+/** CodeMirror can remove offscreen lines. Keep the switch outside the text so it is still reachable
+    when the first row of a long table has scrolled out of view. */
+const sourceSwitch = ViewPlugin.define((view) => {
+  const button = rawSwitch(true, () => showTable(view));
+  const place = () => {
+    if (!view.state.field(tables).source) {
+      button.remove();
+      return;
+    }
+    view.requestMeasure({
+      key: button,
+      read(view) {
+        const { source } = view.state.field(tables);
+        if (!source) return null;
+        const frame = view.dom.getBoundingClientRect();
+        const clip = view.scrollDOM.getBoundingClientRect();
+        const first = view.coordsAtPos(source.from);
+        if (view.documentTop + view.lineBlockAt(source.to).bottom < clip.top ||
+            view.documentTop + view.lineBlockAt(source.from).top > clip.bottom) return null;
+        const left = view.contentDOM.getBoundingClientRect().left + parseFloat(getComputedStyle(view.contentDOM).paddingLeft);
+        return { left: left - frame.left, top: Math.max(clip.top + 3, (first?.top ?? 0) - 40) - frame.top };
+      },
+      write(pos) {
+        if (!pos) return button.remove();
+        button.style.left = pos.left + "px";
+        button.style.top = pos.top + "px";
+        if (!button.isConnected) view.dom.append(button);
+      },
+    });
+  };
+  view.scrollDOM.addEventListener("scroll", place);
+  return {
+    update: place,
+    destroy() {
+      view.scrollDOM.removeEventListener("scroll", place);
+      button.remove();
+    },
+  };
+});
+
+/** Return to the cell containing the cursor, even after edits to the table's shape. */
+function cellAtCursor(state: EditorState, source: SyntaxNode): ActiveCell | null {
+  const table = readTable(state, source);
+  if (!table) return null;
+  const cursor = state.selection.main;
+  const line = state.doc.lineAt(cursor.head);
+  const row = Math.max(0, line.number - state.doc.lineAt(source.from).number - 1);
+  const cells = row ? table.rows[row - 1]! : table.head;
+  const col = Math.max(0, cells.findLastIndex((cell) => line.from + cell.offset <= cursor.head));
+  const target: ActiveCell = { from: source.from, row, col };
+  const cell = cells[col];
+  if (cell) {
+    const start = line.from + cell.offset;
+    const from = visibleOffset(cell, cursor.from - start);
+    const to = visibleOffset(cell, cursor.to - start);
+    target.match = { from, to, pending: false };
+  }
+  return target;
+}
+
+function showTable(view: EditorView) {
+  const { source } = view.state.field(tables);
+  const target = source && cellAtCursor(view.state, source);
+  if (!target) return false;
+  view.dispatch({
+    selection: { anchor: target.from },
+    effects: selectCell.of(target),
+    annotations: isolateHistory.of("full"),
+    scrollIntoView: true,
+  });
+  return true;
+}
 
 /** Whether the table that starts at `from` is drawn as a grid just now (and so has no lines of its own). */
 export function isDrawn(state: EditorState, from: number): boolean {
@@ -244,7 +349,10 @@ function enterTable(view: EditorView, backwards: boolean, vertical: boolean) {
 
 export const tablePreview: Extension = [
   tables,
+  sourceSwitch,
+  EditorView.scrollMargins.of((view) => view.state.field(tables).source ? { top: 40 } : null),
   keymap.of([
+    { key: "Escape", run: (view) => !searchPanelOpen(view.state) && showTable(view) },
     { key: "ArrowRight", run: (view) => enterTable(view, false, false) },
     { key: "ArrowLeft", run: (view) => enterTable(view, true, false) },
     { key: "ArrowDown", run: (view) => enterTable(view, false, true) },
