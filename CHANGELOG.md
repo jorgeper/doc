@@ -4,6 +4,11 @@ What changed for the people who use doc, newest first.
 
 ## Unreleased
 
+### Added
+
+- Click a table cell to edit it in place while the table stays rendered. Floating buttons add or remove
+  rows and columns. Tab and Return move between cells.
+
 ## 0.1.0-alpha.7 - 2026-12-06
 
 ### Added

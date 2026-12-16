@@ -1,0 +1,248 @@
+/* The same table, spacing and type while reading and editing. Leave room for the floating buttons
+   even when the table follows a heading directly or starts the file. */
+#page .doc-table-view {
+  --border: color-mix(in srgb, var(--t-link) 24%, var(--t-bg));
+  container-type: inline-size;
+  position: relative;
+  padding: 6px 0 var(--t-1);
+  cursor: text;
+}
+
+#page .doc-table-view:first-child {
+  padding-top: var(--t-3);
+}
+
+#page .cm-line:not(:has(> br:only-child)) + .doc-table-view {
+  padding-top: 36px;
+}
+
+/* On a small screen a wide table scrolls horizontally while the controls stay in reach. */
+.doc-table-scroll {
+  --margin: max(var(--t-5), (100vw - var(--doc-col)) / 2);
+  margin-inline: -8px max(-8px, 44px - var(--margin));
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+#page .doc-table-view table {
+  position: relative;
+  max-width: 100%;
+  border-collapse: collapse;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+#page .doc-table-view :is(th, td) {
+  padding: 7px var(--t-2);
+  min-width: 4ch;
+  height: calc(1lh + 14px);
+  border-bottom: 1px solid var(--t-hair);
+  text-align: left;
+  vertical-align: top;
+  outline: none;
+  scroll-margin: 46px 4px;
+  caret-color: var(--t-link);
+}
+
+#page .doc-table-view th {
+  border-bottom-width: 2px;
+  font-weight: 700;
+}
+
+#page .doc-table-view tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Keep short commands together. Long ones can still wrap. */
+#page .doc-cell-code .doc-code-inline {
+  display: inline-block;
+  width: max-content;
+  max-width: max(12ch, 32vw);
+}
+
+#page .doc-table-view :is(th, td):hover {
+  background: color-mix(in srgb, var(--t-accent) 5%, transparent);
+}
+
+#page .doc-table-view :is(th, td).doc-cell-active {
+  background: color-mix(in srgb, var(--t-accent) 7%, transparent);
+  border-radius: var(--t-r-sm);
+  box-shadow: inset 0 0 0 1.5px var(--t-link);
+}
+
+#page .doc-table-view :is(th, td)::selection,
+#page .doc-table-view :is(th, td) *::selection {
+  background: var(--t-accent-soft);
+}
+
+@container (width < 340px) {
+  .doc-table-scroll {
+    margin-inline-start: -4px;
+  }
+
+  #page .doc-table-view :is(th, td) {
+    padding-inline: var(--t-1);
+  }
+}
+
+/* The two floating bars. */
+.doc-table-top {
+  position: sticky;
+  top: 32px;
+  height: 0;
+  z-index: 2;
+}
+
+.doc-table-bar {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  padding: 2px;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--t-r-md);
+  background: var(--t-elevated);
+  box-shadow: var(--t-shadow);
+  user-select: none;
+}
+
+.doc-table-column {
+  width: max-content;
+  transform: translate(-50%, -100%);
+}
+
+.doc-table-row {
+  flex-direction: column;
+  width: 80px;
+  transform: translateY(-50%);
+}
+
+.doc-table-bar button {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--t-1);
+  height: 23px;
+  border: 0;
+  border-radius: var(--t-r-sm);
+  padding: 0 var(--t-2);
+  background: transparent;
+  cursor: pointer;
+  font: 650 var(--t-text-sm)/1 var(--t-font);
+}
+
+.doc-table-bar button:not([hidden]) + button::before {
+  content: "";
+  position: absolute;
+  background: var(--border);
+}
+
+.doc-table-column button + button::before {
+  left: 0;
+  width: 1px;
+  height: var(--t-4);
+}
+
+.doc-table-row button + button::before {
+  inset: 0 var(--t-2) auto;
+  height: 1px;
+}
+
+.doc-table-bar button:hover::before,
+.doc-table-bar button:hover + button::before {
+  display: none;
+}
+
+.doc-table-bar button span {
+  color: var(--t-link);
+  font: 800 var(--t-text-base)/1 var(--t-font);
+}
+
+.doc-table-bar :is([data-action=row], [data-action=column]) span {
+  color: var(--t-danger);
+}
+
+.doc-table-bar button:is(:hover, :focus-visible) {
+  background: var(--t-accent);
+  color: var(--t-on-accent);
+}
+
+.doc-table-bar :is([data-action=row], [data-action=column]):is(:hover, :focus-visible) {
+  background: var(--t-danger-fill);
+  color: var(--t-on-danger);
+}
+
+.doc-table-bar button:is(:hover, :focus-visible) span {
+  color: inherit;
+}
+
+.doc-table-row button {
+  height: 30px;
+}
+
+.doc-table-row.compact {
+  width: 32px;
+}
+
+.doc-table-row.compact button {
+  justify-content: center;
+  padding: 0;
+  font-size: 0;
+  gap: 0;
+}
+
+.doc-table-row.compact button + button::before {
+  inset-inline: var(--t-1);
+}
+
+/* Show the insertion point or the extent of a removal before clicking. */
+.doc-table-view table::after {
+  position: absolute;
+  pointer-events: none;
+  background: var(--t-accent);
+  box-shadow: 0 0 0 2px var(--t-accent-soft);
+}
+
+.doc-table-view:has([data-action=left]:hover, [data-action=right]:hover) table::after {
+  content: "";
+  top: 0;
+  bottom: 0;
+  left: var(--cell-x);
+  width: 2px;
+}
+
+.doc-table-view:has([data-action=right]:hover) table::after {
+  left: calc(var(--cell-x) + var(--cell-width) - 2px);
+}
+
+.doc-table-view:has([data-action=above]:hover, [data-action=below]:hover) table::after {
+  content: "";
+  left: 0;
+  right: 0;
+  top: var(--cell-y);
+  height: 2px;
+}
+
+.doc-table-view:has([data-action=below]:hover) table::after {
+  top: calc(var(--cell-y) + var(--cell-height) - 2px);
+}
+
+.doc-table-view:has([data-action=column]:hover, [data-action=row]:hover) table::after {
+  content: "";
+  background: color-mix(in srgb, var(--t-danger) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--t-danger);
+  border-radius: var(--t-r-sm);
+}
+
+.doc-table-view:has([data-action=column]:hover) table::after {
+  inset: 0 auto 0 var(--cell-x);
+  width: var(--cell-width);
+}
+
+.doc-table-view:has([data-action=row]:hover) table::after {
+  inset: var(--cell-y) 0 auto;
+  height: var(--cell-height);
+}

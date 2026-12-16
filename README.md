@@ -8,6 +8,17 @@ It is a thin Swift app around one web page: [CodeMirror 6](https://codemirror.ne
 [tofu](https://github.com/jorgeper/tofu) for the look. The same page works on its own in a browser, with
 nothing to install.
 
+## Edit a table
+
+Click a cell and type. Bold, italic, code and links stay visible as you edit. Changing a link's words
+keeps its address. The file on disk is still ordinary markdown.
+
+- The bar above the table adds a column on either side of the selected cell or removes its column.
+- The bar beside the table adds a row above or below the cell or removes its row. Hover over a button to
+  see what will change. The header and the last column always stay.
+- Tab moves across, and Return moves down. Hold Shift to go back. Moving past the last cell with Tab or
+  past the last row with Return adds a row. Press Escape or click outside to finish.
+
 ## Use it in a browser
 
 Open <https://jorgeper.github.io/doc/>. Your files stay on your
@@ -67,6 +78,7 @@ The editor is a web page, so most work on it needs no Mac:
 bun install
 bun run dev         # the web version in a browser; add ?sample to the address for a file to try
 bun test            # what the live preview hides and shows
+bun test ./tests/table-view.browser.ts   # exercise the table editor in an installed copy of Chrome
 bun run typecheck
 bun run build       # the pages as plain files in dist/web/, which the app carries
 bun run preview     # serves dist/web/ as built
@@ -93,7 +105,9 @@ scripts/deploy-web.sh --here      # this checkout as it is: work in progress
 | | |
 |---|---|
 | `web/live.ts` | The live preview: which markdown characters are hidden, and what stands in for bullets, tasks, rules and pictures. |
-| `web/table.ts` | Tables: drawn as a grid, and back to markdown while the cursor is in one. |
+| `web/table.ts` | Reading tables and keeping the rendered cells in sync with the document. |
+| `web/table-view.ts`, `web/table-view.css` | Editable cells, keyboard navigation and floating row and column buttons. |
+| `web/table-edit.ts`, `web/table-inline.ts` | Writing changes to rows, columns and formatted words back to markdown. |
 | `web/main.ts` | The editor's page, and `window.doc`, which the app drives it through. |
 | `web/host.ts` | The messages between the pages and the app, and the settings. |
 | `web/browser.ts` | The web version: what the app does around the page, done by the page in a browser. |
